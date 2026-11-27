@@ -81,8 +81,26 @@ function submitTeacherCode() {
   applyTeacherMode();
   const dialog = $("#teacherDialog");
   if (dialog) dialog.close();
+  if (editAfterLogin) {
+    startEditFromClio();
+    return;
+  }
   toast("Espace professeur ouvert.");
   goToStep(6, false);
+}
+
+let editAfterLogin = false;
+
+function openEditFromClio() {
+  if (teacherMode) startEditFromClio();
+  else openTeacherDialog();
+}
+
+function startEditFromClio() {
+  editAfterLogin = false;
+  if (!teacherMode) return;
+  goToStep(0, false);
+  if (!editMode) setEditMode(true);
 }
 
 /* ---------- Textes modifiables par le professeur ---------- */
@@ -1326,10 +1344,7 @@ function renderStep() {
   if (bar) bar.style.width = `${((state.step + 1) / STEP_LABELS.length) * 100}%`;
   updateMapEmpty();
   if (state.step === 5) updateChecklist();
-  if (state.step === 6) {
-    renderCorrectionPage();
-    if (teacherSession && !teacherWatch) startTeacherWatch();
-  }
+  if (state.step === 6) renderAnswerKey();
 }
 
 function goToStep(step, focus = true) {
@@ -1641,16 +1656,11 @@ function backup() {
   toast("Sauvegarde téléchargée. Garde ce fichier pour pouvoir reprendre ailleurs.");
 }
 
-const CORRECTIONS_KEY = "enquete-corrections-v1";
 const CLASS_CODE_KEY = "enquete-classe-code-v1";
-const TEACHER_SESSION_KEY = "enquete-session-prof-v1";
-let currentCorrectionId = null;
+/* La correction et la création des codes de session se font dans Clio. */
+const CLIO_CORRECTION_URL = "https://louskyfly.github.io/kleo/#/correction";
 let pendingSubmission = null;
 let classCode = "";
-let teacherSession = "";
-let teacherWatch = null;
-let currentRenderedAt = "";
-let lastSessionStatus = "";
 
 function readStoredValue(key) {
   try {
@@ -1667,38 +1677,6 @@ function writeStoredValue(key, value) {
   } catch (_) {
     /* stockage indisponible : la session reste valable pour la page ouverte */
   }
-}
-
-function studentLink(code) {
-  const url = new URL(window.location.href);
-  url.search = "?classe=" + encodeURIComponent(code);
-  url.hash = "";
-  return url.toString();
-}
-
-/** QR code généré localement (aucun appel réseau). */
-function qrSvgTag(text, cellSize = 4) {
-  if (typeof qrcode !== "function" || !text) return "";
-  try {
-    const qr = qrcode(0, "M");
-    qr.addData(text);
-    qr.make();
-    return qr.createSvgTag({ cellSize, margin: 2, scalable: true, alt: "QR code de la classe" });
-  } catch (_) {
-    return "";
-  }
-}
-
-function openQrDialog() {
-  if (!teacherSession) return;
-  const dialog = $("#qrDialog");
-  const mount = $("#qrLarge");
-  const label = $("#qrCodeText");
-  if (!dialog || !mount) return;
-  const link = studentLink(teacherSession);
-  mount.innerHTML = qrSvgTag(link, 10) || "<p>QR code indisponible sur ce navigateur.</p>";
-  if (label) label.textContent = `${teacherSession} · ${link}`;
-  dialog.showModal();
 }
 
 function formatPoints(value) {
@@ -1721,15 +1699,6 @@ function bytesToBase64Url(bytes) {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function base64UrlToBytes(value) {
-  const clean = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
-  const padded = clean + "===".slice((clean.length + 3) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
 }
 
 const QUESTION_IDS = DOSSIERS.flatMap((dossier) => dossier.questions.map((question) => question.id));
@@ -1847,51 +1816,6 @@ async function encodeCopy(submission) {
   return "j" + bytesToBase64Url(new TextEncoder().encode(json));
 }
 
-async function decodeCopy(input) {
-  const clean = String(input || "").trim();
-  if (!clean) throw new Error("Copie vide");
-  const prefix = clean[0];
-  const payload = clean.slice(1);
-  let json = "";
-  if (prefix === "z" && typeof DecompressionStream !== "undefined") {
-    try {
-      const bytes = base64UrlToBytes(payload);
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-      json = await new Response(stream).text();
-    } catch (_) {
-      throw new Error("Compression illisible");
-    }
-  } else if (prefix === "j") {
-    json = new TextDecoder().decode(base64UrlToBytes(payload));
-  } else {
-    try {
-      JSON.parse(clean);
-      json = clean;
-    } catch (_) {
-      json = new TextDecoder().decode(base64UrlToBytes(clean));
-    }
-  }
-  const parsed = JSON.parse(json);
-  const submission = expandSubmission(parsed);
-  if (!submission || !submission.group || !submission.map) {
-    throw new Error("Format de copie invalide");
-  }
-  return submission;
-}
-
-function extractCopyCode(input) {
-  const value = String(input || "").trim();
-  if (!value) return "";
-  try {
-    const url = new URL(value, window.location.href);
-    const code = url.searchParams.get("copie");
-    if (code) return code;
-  } catch (_) {
-    /* ce n'est pas une URL */
-  }
-  return value.replace(/\s+/g, "");
-}
-
 function buildSubmission() {
   if (!state.submissionId) {
     state.submissionId = `copie-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1910,298 +1834,35 @@ function buildSubmission() {
   };
 }
 
-function loadCorrections() {
-  try {
-    return JSON.parse(localStorage.getItem(CORRECTIONS_KEY) || "{}");
-  } catch (_) {
-    return {};
-  }
-}
-
-function saveCorrections(corrections) {
-  try {
-    localStorage.setItem(CORRECTIONS_KEY, JSON.stringify(corrections));
-    return true;
-  } catch (_) {
-    toast("Mémoire locale pleine : exporte les notes et supprime d'anciennes copies.");
-    return false;
-  }
-}
-
-function totalForEntry(entry) {
-  return Object.values(entry?.grades || {}).reduce((sum, value) => sum + (Number(value) || 0), 0);
-}
-
-function gradeInput(key, max, value) {
-  const current = value === undefined || value === null || value === "" ? "" : Number(value);
-  return `<label class="grade-field">Points
-    <input type="number" class="grade-input" data-grade-key="${esc(key)}" data-max="${max}" min="0" max="${max}" step="0.25" value="${current}" />
-    <span class="bareme">/ ${formatPoints(max)}</span>
-  </label>`;
-}
-
-function renderCorrectionList() {
-  const list = $("#correctionList");
-  if (!list) return;
-  const corrections = loadCorrections();
-  const entries = Object.values(corrections).sort(
-    (a, b) => new Date(b.submission.submittedAt).getTime() - new Date(a.submission.submittedAt).getTime()
-  );
-  if (!entries.length) {
-    list.innerHTML = `<p class="muted">Aucune copie pour l'instant. Ouvre une session : les envois arriveront ici.</p>`;
-    return;
-  }
-  list.innerHTML = entries
-    .map((entry, index) => {
-      const sub = entry.submission;
-      const names = groupNames(sub.group) || `Binôme ${index + 1}`;
-      const className = String(sub.group.className || "").trim() || "Classe ?";
-      const date = new Date(sub.submittedAt).toLocaleDateString("fr-FR");
-      return `<div class="correction-list-item ${sub.id === currentCorrectionId ? "is-current" : ""}">
-        <button type="button" class="correction-open" data-copy-id="${esc(sub.id)}">
-          <strong>${esc(names)}</strong>
-          <span>${esc(className)} · ${esc(date)}</span>
-          <span class="correction-list-score">${formatPoints(totalForEntry(entry))} / 20</span>
-        </button>
-        <button type="button" class="correction-delete" data-delete-copy="${esc(sub.id)}" aria-label="Supprimer cette copie">×</button>
-      </div>`;
-    })
-    .join("");
-}
-
-function renderCorrectionView() {
-  const view = $("#correctionView");
-  if (!view) return;
-  currentRenderedAt = "";
-  const corrections = loadCorrections();
-  const entry = currentCorrectionId ? corrections[currentCorrectionId] : null;
-  if (!entry) {
-    view.innerHTML = `<div class="correction-empty">
-      <h3>Comment corriger ?</h3>
-      <p>Ouvre une session de classe : chaque binôme envoie sa copie depuis l'étape 6, et elle apparaît ici avec ses réponses, le barème, ta case de points et la correction.</p>
-      <p class="muted">Sans session, tu peux aussi ouvrir un lien reçu ou un fichier .json. Les notes sont enregistrées dans ce navigateur.</p>
-    </div>`;
-    return;
-  }
-
-  const sub = entry.submission;
-  const grades = entry.grades || {};
-  const names = groupNames(sub.group) || "Binôme";
-  const className = String(sub.group.className || "").trim() || "Classe non renseignée";
-  const date = new Date(sub.submittedAt).toLocaleString("fr-FR");
-  let mapSvg = "";
-  try {
-    mapSvg = sub.map && sub.map.nodes && sub.map.nodes.length ? toSVGFromData(sub.map) : "";
-  } catch (_) {
-    mapSvg = "";
-  }
-
-  const questionsHtml = DOSSIERS.map((dossier) => {
-    const answers = sub.dossiers?.[dossier.id]?.answers || {};
-    return `<div class="correction-dossier">
-      <h4>Dossier ${dossier.number} — ${esc(dossier.title)}</h4>
-      ${dossier.questions
-        .map((question) => {
-          const answer = String(answers[question.id] || "").trim();
-          const key = `q:${question.id}`;
-          return `<article class="correction-item">
-            <div class="correction-item-head">
-              <span class="correction-label">Question</span>
-              <span class="bareme">Barème : ${formatPoints(question.points)} pt</span>
-            </div>
-            <p class="correction-question">${esc(question.prompt)}</p>
-            <div class="correction-answer"><span>Réponse du binôme</span><p>${answer ? esc(answer).replace(/\n/g, "<br>") : "Non répondu."}</p></div>
-            <div class="correction-grade">${gradeInput(key, question.points, grades[key])}</div>
-            <div class="correction-key"><span>Correction</span><p data-edit="question.${esc(question.id)}.correction">${esc(question.correction || "Correction non renseignée.")}</p></div>
-          </article>`;
-        })
-        .join("")}
-    </div>`;
-  }).join("");
-
+/** Corrigés et barème, modifiables en mode édition (repris par Clio pour corriger). */
+function renderAnswerKey() {
+  const mount = $("#answerKey");
+  if (!mount) return;
+  const columnLabel = (id) => SORT_COLUMNS.find((c) => c.id === id)?.label || id;
   const mechanismLabels = { urss: "URSS de Staline", allemagne: "Allemagne nazie", both: "Les deux" };
-  const mechanismsHtml = MECHANISMS.map((mechanism) => {
-    const choice = sub.mechanisms?.[mechanism.id]?.choice;
-    const key = `m:${mechanism.id}`;
-    return `<article class="correction-item">
-      <div class="correction-item-head"><span class="correction-label">Mécanisme</span><span class="bareme">Barème : ${formatPoints(mechanism.points)} pt</span></div>
-      <p class="correction-question">${esc(mechanism.label)}</p>
-      <div class="correction-answer"><span>Réponse du binôme</span><p>${esc(mechanismLabels[choice] || "Non répondu.")}</p></div>
-      <div class="correction-grade">${gradeInput(key, mechanism.points, grades[key])}</div>
-      <div class="correction-key"><span>Correction</span><p data-edit="mechanism.${esc(mechanism.id)}.feedback">${esc(mechanism.feedback)}</p></div>
+  const item = (title, points, key, text, answer = "") => `<article class="correction-item">
+      <div class="correction-item-head"><span class="correction-label">${esc(title)}</span><span class="bareme">${formatPoints(points)} pt</span></div>
+      ${answer ? `<p class="correction-question">${answer}</p>` : ""}
+      <div class="correction-key"><span>Corrigé</span><p data-edit="${esc(key)}">${esc(text || "Corrigé non renseigné.")}</p></div>
     </article>`;
-  }).join("");
-
-  const sortHtml = SORT_ITEMS.map((item) => {
-    const column = sub.sort?.[item.id];
-    const columnLabel = SORT_COLUMNS.find((c) => c.id === column)?.label || "Non placé";
-    const key = `s:${item.id}`;
-    return `<article class="correction-item">
-      <div class="correction-item-head"><span class="correction-label">Tri</span><span class="bareme">Barème : ${formatPoints(item.points)} pt</span></div>
-      <p class="correction-question">${esc(item.text)}</p>
-      <div class="correction-answer"><span>Placement du binôme</span><p>${esc(columnLabel)}</p></div>
-      <div class="correction-grade">${gradeInput(key, item.points, grades[key])}</div>
-      <div class="correction-key"><span>Correction</span><p data-edit="sort.${esc(item.id)}.feedback">${esc(item.feedback)}</p></div>
-    </article>`;
-  }).join("");
-
-  view.innerHTML = `<div class="correction-document">
-    <header class="correction-head">
-      <div>
-        <p class="kicker">Copie reçue</p>
-        <h3>${esc(names)}</h3>
-        <p class="muted">${esc(className)} · ${esc(date)} · ${esc(sub.id)}</p>
-      </div>
-      <div class="correction-total"><strong id="correctionTotal">${formatPoints(totalForEntry(entry))}</strong><span>/ 20</span></div>
-    </header>
-
-    <section class="correction-block">
-      <div class="correction-block-head"><h3>Carte mentale</h3><span class="bareme">Barème : ${formatPoints(EVALUATION.map.points)} pts</span></div>
-      <div class="correction-map" role="button" tabindex="0" aria-label="Agrandir la carte mentale">${mapSvg || '<p class="muted">Carte non fournie.</p>'}</div>
-      <p class="hint">Clique sur la carte pour l'agrandir (Échap pour fermer).</p>
-      <div class="correction-grade">${gradeInput("map", EVALUATION.map.points, grades.map)}</div>
-      <div class="correction-key"><span>Correction</span><p data-edit="evaluation.map.correction">${esc(EVALUATION.map.correction)}</p></div>
+  mount.innerHTML = `<div class="correction-document">
+    <header class="correction-head"><div><p class="kicker">Pour le professeur</p><h3>Corrigés et barème</h3>
+      <p class="muted">En mode édition, clique sur un corrigé pour le changer.</p></div></header>
+    <section class="correction-block"><h3>Questions d'enquête</h3>
+      ${DOSSIERS.map((dossier) => `<div class="correction-dossier"><h4>Dossier ${dossier.number} — ${esc(dossier.title)}</h4>
+        ${dossier.questions.map((q) => item("Question", q.points, `question.${q.id}.correction`, q.correction, esc(q.prompt))).join("")}</div>`).join("")}
     </section>
-
-    <section class="correction-block">
-      <h3>Questions d'enquête</h3>
-      ${questionsHtml}
+    <section class="correction-block"><h3>Boîte à outils — mécanismes</h3>
+      ${MECHANISMS.map((m) => item("Mécanisme", m.points, `mechanism.${m.id}.feedback`, m.feedback, `${esc(m.label)} <strong>→ ${esc(mechanismLabels[m.answer] || m.answer)}</strong>`)).join("")}
     </section>
-
-    <section class="correction-block">
-      <h3>Boîte à outils — mécanismes</h3>
-      ${mechanismsHtml}
+    <section class="correction-block"><h3>Tri comparatif</h3>
+      ${SORT_ITEMS.map((i) => item("Tri", i.points, `sort.${i.id}.feedback`, i.feedback, `${esc(i.text)} <strong>→ ${esc(columnLabel(i.answer))}</strong>`)).join("")}
     </section>
-
-    <section class="correction-block">
-      <h3>Tri comparatif</h3>
-      ${sortHtml}
+    <section class="correction-block"><h3>Carte mentale et conclusion</h3>
+      ${item("Carte mentale", EVALUATION.map.points, "evaluation.map.correction", EVALUATION.map.correction)}
+      ${item("Conclusion", EVALUATION.conclusion.points, "evaluation.conclusion.correction", EVALUATION.conclusion.correction)}
     </section>
-
-    <section class="correction-block">
-      <h3>Conclusion comparative</h3>
-      <article class="correction-item">
-        <div class="correction-item-head"><span class="correction-label">Conclusion</span><span class="bareme">Barème : ${formatPoints(EVALUATION.conclusion.points)} pts</span></div>
-        <div class="correction-answer"><span>Réponse du binôme</span><p>${sub.conclusion ? esc(sub.conclusion).replace(/\n/g, "<br>") : "Non rédigée."}</p></div>
-        <div class="correction-grade">${gradeInput("conclusion", EVALUATION.conclusion.points, grades.conclusion)}</div>
-        <div class="correction-key"><span>Correction</span><p data-edit="evaluation.conclusion.correction">${esc(EVALUATION.conclusion.correction)}</p></div>
-      </article>
-    </section>
-
-    <div class="correction-total-line">
-      <strong>Total : <span id="correctionTotalBottom">${formatPoints(totalForEntry(entry))}</span> / 20</strong>
-      <button type="button" class="button secondary small" id="saveCorrectionButton">Enregistrer la correction</button>
-    </div>
   </div>`;
-  currentRenderedAt = entry.submission.submittedAt || "";
-}
-
-function renderCorrectionPage() {
-  renderSessionPanel();
-  renderCorrectionList();
-  renderCorrectionView();
-}
-
-function openMapZoom(source) {
-  const dialog = $("#mapZoomDialog");
-  const body = $("#mapZoomBody");
-  if (!dialog || !body) return;
-  const svg = source.querySelector("svg");
-  body.innerHTML = svg ? svg.outerHTML : "";
-  if (!body.innerHTML) return;
-  dialog.showModal();
-}
-
-function ingestSubmission(submission, options = {}) {
-  const { open = true } = options;
-  const corrections = loadCorrections();
-  if (!submission.id) submission.id = `copie-${Date.now()}`;
-  const existing = corrections[submission.id];
-  corrections[submission.id] = {
-    submission,
-    grades: existing?.grades || {},
-    updatedAt: Date.now()
-  };
-  saveCorrections(corrections);
-  if (!open) {
-    renderCorrectionList();
-    return;
-  }
-  currentCorrectionId = submission.id;
-  goToStep(6, false);
-  renderCorrectionPage();
-  const url = new URL(window.location.href);
-  url.search = "";
-  window.history.replaceState({}, "", url.toString());
-}
-
-/** Fusionne les copies reçues de la session sans interrompre la saisie en cours. */
-function mergeIncomingCopies(payloads) {
-  const corrections = loadCorrections();
-  let added = 0;
-  let changed = false;
-  for (const payload of payloads) {
-    let submission;
-    try {
-      submission = expandSubmission(payload);
-    } catch (_) {
-      continue;
-    }
-    if (!submission || !submission.id) continue;
-    const existing = corrections[submission.id];
-    if (!existing) {
-      added += 1;
-      changed = true;
-    } else if (existing.submission?.submittedAt !== submission.submittedAt) {
-      changed = true;
-    }
-    corrections[submission.id] = {
-      submission,
-      grades: existing?.grades || {},
-      updatedAt: existing ? existing.updatedAt : Date.now()
-    };
-  }
-  if (!changed) return 0;
-  saveCorrections(corrections);
-  const openEntry = currentCorrectionId ? corrections[currentCorrectionId] : null;
-  if (openEntry && openEntry.submission.submittedAt !== currentRenderedAt) renderCorrectionView();
-  else renderCorrectionList();
-  return added;
-}
-
-async function openCorrectionFromCode(input) {
-  const message = $("#correctionMessage");
-  try {
-    const code = extractCopyCode(input);
-    const submission = await decodeCopy(code);
-    ingestSubmission(submission);
-    if (message) message.textContent = "Copie ouverte. Tu peux saisir les points.";
-    const codeInput = $("#correctionCodeInput");
-    if (codeInput) codeInput.value = "";
-    toast("Copie ouverte.");
-  } catch (_) {
-    goToStep(6, false);
-    renderCorrectionPage();
-    if (message) message.textContent = "Lien ou code illisible. Vérifie qu'il a été copié en entier.";
-    toast("Copie illisible.");
-  }
-}
-
-async function openCorrectionFromFile(file) {
-  const message = $("#correctionMessage");
-  try {
-    const text = await file.text();
-    const submission = expandSubmission(JSON.parse(text));
-    if (!submission || !submission.group || !submission.map) {
-      throw new Error("format");
-    }
-    ingestSubmission(submission);
-    if (message) message.textContent = "Copie ouverte. Tu peux saisir les points.";
-    toast("Copie ouverte.");
-  } catch (_) {
-    if (message) message.textContent = "Fichier illisible : ce n'est pas une copie téléchargée depuis l'application.";
-    toast("Fichier illisible.");
-  }
 }
 
 async function openSendDialog() {
@@ -2229,212 +1890,6 @@ async function openSendDialog() {
 }
 
 /* ---------------- Session de classe (envoi direct) ---------------- */
-
-function sessionStatusText(state, detail = "") {
-  if (state === "connecting") return "Connexion à la base…";
-  if (state === "live") return "En attente des copies…";
-  if (state === "reconnect") return "Connexion interrompue, nouvelle tentative…";
-  if (state === "offline") return "Base injoignable : vérifie la connexion.";
-  return detail || "";
-}
-
-function updateSessionStatus(text) {
-  const el = $("#sessionStatus");
-  if (el) el.textContent = text;
-}
-
-function stopTeacherWatch() {
-  if (teacherWatch) {
-    teacherWatch.close();
-    teacherWatch = null;
-  }
-}
-
-function startTeacherWatch() {
-  if (!isSyncEnabled() || !teacherSession) return;
-  stopTeacherWatch();
-  lastSessionStatus = "";
-  let sessionCount = 0;
-  const status = $("#sessionStatus");
-  if (status) status.textContent = "Connexion…";
-  teacherWatch = watchCopies(teacherSession, {
-    onData: (copies, info) => {
-      const payloads = Object.values(copies).filter(Boolean);
-      const added = mergeIncomingCopies(payloads);
-      sessionCount = payloads.length;
-      updateSessionStatus(
-        sessionCount
-          ? `${sessionCount} copie${sessionCount > 1 ? "s" : ""} reçue${sessionCount > 1 ? "s" : ""} dans cette session.`
-          : "Session ouverte. Les copies apparaîtront ici dès l'envoi."
-      );
-      if (added && info && info.source === "stream") {
-        toast(added > 1 ? `${added} nouvelles copies reçues.` : "Nouvelle copie reçue.");
-      }
-    },
-    onStatus: (state, detail) => {
-      lastSessionStatus = state;
-      if (state === "live") {
-        updateSessionStatus(
-          sessionCount
-            ? `${sessionCount} copie${sessionCount > 1 ? "s" : ""} reçue${sessionCount > 1 ? "s" : ""} dans cette session.`
-            : "Session ouverte. Les copies apparaîtront ici dès l'envoi."
-        );
-      } else {
-        updateSessionStatus(sessionStatusText(state, detail));
-      }
-    }
-  });
-}
-
-function bindSessionPanel() {
-  const mount = $("#sessionPanel");
-  if (!mount) return;
-
-  const create = $("#createSessionButton");
-  if (create) {
-    create.addEventListener("click", async () => {
-      create.disabled = true;
-      create.textContent = "Création…";
-      try {
-        let code = randomCode();
-        for (let attempt = 0; attempt < 5; attempt += 1) {
-          try {
-            await createSession(code);
-            break;
-          } catch (error) {
-            if (error && error.code === "exists") {
-              code = randomCode();
-              continue;
-            }
-            throw error;
-          }
-        }
-        teacherSession = code;
-        writeStoredValue(TEACHER_SESSION_KEY, teacherSession);
-        renderSessionPanel();
-        startTeacherWatch();
-        toast("Session ouverte : les copies arrivent ici.");
-      } catch (_) {
-        create.disabled = false;
-        create.textContent = "Créer une session";
-        toast("Création impossible. Vérifie la connexion.");
-      }
-    });
-  }
-
-  const join = $("#sessionJoinButton");
-  const joinInput = $("#sessionJoinInput");
-  if (join && joinInput) {
-    const submit = async () => {
-      const code = normalizeCode(joinInput.value);
-      if (!isValidCode(code)) {
-        toast("Le code doit ressembler à XXXX-XXXX.");
-        return;
-      }
-      join.disabled = true;
-      join.textContent = "Connexion…";
-      try {
-        const meta = await openSession(code);
-        if (!meta) {
-          toast("Aucune session ne porte ce code.");
-          join.disabled = false;
-          join.textContent = "Rejoindre";
-          return;
-        }
-        teacherSession = code;
-        writeStoredValue(TEACHER_SESSION_KEY, teacherSession);
-        renderSessionPanel();
-        startTeacherWatch();
-        toast("Session rejointe.");
-      } catch (_) {
-        join.disabled = false;
-        join.textContent = "Rejoindre";
-        toast("Connexion impossible. Vérifie le réseau.");
-      }
-    };
-    join.addEventListener("click", submit);
-    joinInput.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        void submit();
-      }
-    });
-  }
-
-  const copyLink = $("#copySessionLink");
-  if (copyLink) {
-    copyLink.addEventListener("click", async () => {
-      const ok = await copyTextToClipboard(studentLink(teacherSession));
-      toast(ok ? "Lien des élèves copié." : "Copie impossible : sélectionne le code à la main.");
-    });
-  }
-
-  const openQr = $("#openQrButton");
-  if (openQr) openQr.addEventListener("click", openQrDialog);
-
-  const leave = $("#leaveSessionButton");
-  if (leave) {
-    leave.addEventListener("click", () => {
-      if (!window.confirm("Quitter la session ? Les copies déjà reçues restent sur cet appareil.")) return;
-      stopTeacherWatch();
-      teacherSession = "";
-      writeStoredValue(TEACHER_SESSION_KEY, "");
-      renderSessionPanel();
-      toast("Session quittée.");
-    });
-  }
-}
-
-function renderSessionPanel() {
-  const mount = $("#sessionPanel");
-  if (!mount) return;
-  if (!isSyncEnabled()) {
-    mount.hidden = true;
-    mount.innerHTML = "";
-    return;
-  }
-  mount.hidden = false;
-  if (mount.dataset.session === (teacherSession || "none") && mount.innerHTML.trim()) return;
-  mount.dataset.session = teacherSession || "none";
-  if (!teacherSession) {
-    mount.innerHTML = `
-      <div class="session-row">
-        <div class="session-intro">
-          <h3>Session de classe</h3>
-          <p>Ouvre une session : les copies des binômes arrivent ici automatiquement, sans lien à te transmettre.</p>
-        </div>
-        <button type="button" class="button primary" id="createSessionButton">Créer une session</button>
-      </div>
-      <div class="session-join">
-        <label class="field">
-          <span>Rejoindre une session déjà ouverte</span>
-          <input id="sessionJoinInput" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false" />
-        </label>
-        <button type="button" class="button secondary" id="sessionJoinButton">Rejoindre</button>
-      </div>`;
-  } else {
-    mount.innerHTML = `
-      <div class="session-live">
-        <div class="session-code-block">
-          <p class="kicker">Code de la classe</p>
-          <p class="session-code">${esc(teacherSession)}</p>
-        </div>
-        <div class="session-qr">
-          <div class="session-qr-code">${qrSvgTag(studentLink(teacherSession), 4)}</div>
-          <button type="button" class="button ghost small" id="openQrButton">QR en grand</button>
-        </div>
-        <div class="session-live-info">
-          <p class="session-status" id="sessionStatus" role="status" aria-live="polite">Connexion…</p>
-          <div class="session-actions">
-            <button type="button" class="button secondary small" id="copySessionLink">Copier le lien des élèves</button>
-            <button type="button" class="button ghost small" id="leaveSessionButton">Quitter</button>
-          </div>
-        </div>
-      </div>
-      <p class="hint">Les élèves scannent le QR code, ouvrent le lien, ou tapent ce code dans « Envoyer au professeur ». Laisse cet onglet ouvert pendant la séance.</p>`;
-  }
-  bindSessionPanel();
-}
 
 /* ---------------- Envoi direct côté élève ---------------- */
 
@@ -2542,139 +1997,9 @@ async function sendCopyToClass() {
   }
 }
 
-function exportGrades() {
-  const corrections = loadCorrections();
-  const entries = Object.values(corrections);
-  if (!entries.length) {
-    toast("Aucune copie à exporter.");
-    return;
-  }
-  const questionKeys = DOSSIERS.flatMap((d) => d.questions.map((q) => `q:${q.id}`));
-  const mechanismKeys = MECHANISMS.map((m) => `m:${m.id}`);
-  const sortKeys = SORT_ITEMS.map((item) => `s:${item.id}`);
-  const header = [
-    "Classe",
-    "Binôme",
-    "Date",
-    ...questionKeys.map((_, i) => `Q${i + 1}`),
-    ...mechanismKeys.map((_, i) => `M${i + 1}`),
-    ...sortKeys.map((_, i) => `S${i + 1}`),
-    "Carte",
-    "Conclusion",
-    "Total",
-    "Barème"
-  ];
-  const rows = entries
-    .sort((a, b) => new Date(a.submission.submittedAt) - new Date(b.submission.submittedAt))
-    .map((entry) => {
-      const sub = entry.submission;
-      const grades = entry.grades || {};
-      return [
-        String(sub.group.className || ""),
-        groupNames(sub.group),
-        new Date(sub.submittedAt).toLocaleString("fr-FR"),
-        ...questionKeys.map((key) => grades[key] ?? ""),
-        ...mechanismKeys.map((key) => grades[key] ?? ""),
-        ...sortKeys.map((key) => grades[key] ?? ""),
-        grades.map ?? "",
-        grades.conclusion ?? "",
-        formatPoints(totalForEntry(entry)),
-        "20"
-      ];
-    });
-  const csv = "\uFEFF" + [header, ...rows]
-    .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(";"))
-    .join("\r\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `notes-corrections-${new Date().toISOString().slice(0, 10)}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-  toast("Notes exportées en CSV.");
-}
-
 function bindCorrection() {
   const sendButton = $("#sendTeacherButton");
   if (sendButton) sendButton.addEventListener("click", () => void openSendDialog());
-
-  const openButton = $("#openCorrectionButton");
-  if (openButton) {
-    openButton.addEventListener("click", () => {
-      const input = $("#correctionCodeInput");
-      if (input) void openCorrectionFromCode(input.value);
-    });
-  }
-
-  const exportButton = $("#exportGradesButton");
-  if (exportButton) exportButton.addEventListener("click", exportGrades);
-
-  const fileInput = $("#correctionFileInput");
-  if (fileInput) {
-    fileInput.addEventListener("change", () => {
-      const file = fileInput.files && fileInput.files[0];
-      if (file) void openCorrectionFromFile(file);
-      fileInput.value = "";
-    });
-  }
-
-  const list = $("#correctionList");
-  if (list) {
-    list.addEventListener("click", (event) => {
-      const open = event.target.closest("[data-copy-id]");
-      if (open) {
-        currentCorrectionId = open.dataset.copyId;
-        renderCorrectionList();
-        renderCorrectionView();
-        return;
-      }
-      const remove = event.target.closest("[data-delete-copy]");
-      if (remove) {
-        if (!window.confirm("Supprimer cette copie et ses notes de cet appareil ?")) return;
-        const corrections = loadCorrections();
-        delete corrections[remove.dataset.deleteCopy];
-        saveCorrections(corrections);
-        if (currentCorrectionId === remove.dataset.deleteCopy) currentCorrectionId = null;
-        renderCorrectionPage();
-      }
-    });
-  }
-
-  const view = $("#correctionView");
-  if (view) {
-    view.addEventListener("input", (event) => {
-      const input = event.target.closest("[data-grade-key]");
-      if (!input || !currentCorrectionId) return;
-      const max = Number(input.dataset.max) || 0;
-      let value = Number(input.value);
-      if (!Number.isFinite(value)) value = 0;
-      value = clamp(value, 0, max);
-      input.value = value;
-      const corrections = loadCorrections();
-      const entry = corrections[currentCorrectionId];
-      if (!entry) return;
-      entry.grades = { ...(entry.grades || {}), [input.dataset.gradeKey]: value };
-      entry.updatedAt = Date.now();
-      saveCorrections(corrections);
-      const total = formatPoints(totalForEntry(entry));
-      const top = $("#correctionTotal");
-      const bottom = $("#correctionTotalBottom");
-      if (top) top.textContent = total;
-      if (bottom) bottom.textContent = total;
-      renderCorrectionList();
-    });
-    view.addEventListener("click", (event) => {
-      if (event.target.closest("#saveCorrectionButton")) {
-        toast("Correction enregistrée sur cet appareil.");
-        return;
-      }
-      const map = event.target.closest(".correction-map");
-      if (map) openMapZoom(map);
-    });
-  }
 
   const copyLink = $("#copySendLink");
   if (copyLink) {
@@ -2866,8 +2191,17 @@ async function init() {
 
   applyTeacherMode();
 
-  const profParam = new URLSearchParams(window.location.search).get("prof");
-  if (profParam && !teacherMode) setTimeout(openTeacherDialog, 400);
+  const startParams = new URLSearchParams(window.location.search);
+  const profParam = startParams.get("prof");
+  const editParam = startParams.get("edit");
+  if (editParam) {
+    /* Ouvert depuis le crayon d'une carte de Clio : mode édition des textes. */
+    editAfterLogin = true;
+    const clean = new URL(window.location.href);
+    clean.searchParams.delete("edit");
+    clean.searchParams.delete("prof");
+    window.history.replaceState({}, "", clean.toString());
+  } else if (profParam && !teacherMode) setTimeout(openTeacherDialog, 400);
 
   await new Promise((resolve) => {
     if (!window.EnqueteTexts) {
@@ -2883,9 +2217,13 @@ async function init() {
 
   const params = new URLSearchParams(window.location.search);
   const copyParam = params.get("copie");
+  if (copyParam) {
+    /* Ancien lien de correction : la copie s'ouvre dans l'espace Correction de Clio. */
+    window.location.replace(`${CLIO_CORRECTION_URL}/copie/${encodeURIComponent(copyParam)}`);
+    return;
+  }
   const classParam = params.get("classe");
   classCode = normalizeCode(classParam || readStoredValue(CLASS_CODE_KEY));
-  teacherSession = normalizeCode(readStoredValue(TEACHER_SESSION_KEY));
   if (classParam) {
     if (isValidCode(classCode)) {
       writeStoredValue(CLASS_CODE_KEY, classCode);
@@ -2901,8 +2239,8 @@ async function init() {
   if (saved && hasActivity(saved)) {
     state = normalizeState(saved);
     renderAll();
-    if (copyParam) {
-      await openCorrectionFromCode(copyParam);
+    if (editAfterLogin) {
+      openEditFromClio();
       return;
     }
     const meta = $("#resumeMeta");
@@ -2925,7 +2263,7 @@ async function init() {
     state = defaultState();
     renderAll();
     setSaveStatus("Prêt.", "");
-    if (copyParam) await openCorrectionFromCode(copyParam);
+    if (editAfterLogin) openEditFromClio();
   }
 }
 

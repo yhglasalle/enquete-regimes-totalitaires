@@ -279,43 +279,16 @@
       <div class="step-head compact">
         <p class="kicker">Espace professeur</p>
         <h2 id="step6-title" tabindex="-1">Correction</h2>
-        <p class="lead">Ouvre une session : les copies des binômes arrivent ici pendant la séance. Le lien ou le fichier restent possibles en secours.</p>
+        <p class="lead">Les copies envoyées par les binômes se corrigent dans Clio, avec celles des autres activités. Le code de session des élèves se crée dans le Panneau de Clio.</p>
       </div>
 
       <div class="teacher-tools">
+        <a class="button primary" id="clioCorrectionLink" href="https://louskyfly.github.io/kleo/#/correction" target="_blank" rel="noopener">Corriger les copies dans Clio</a>
         <button type="button" class="button secondary" id="editContentButton">Modifier les textes</button>
-        <p class="hint">Briefing, documents, questions, mécanismes, corrections : ce que tu changes ici s’applique à tous les appareils.</p>
+        <p class="hint">Briefing, documents, questions, mécanismes, corrigés : ce que tu changes en mode édition s’applique à tous les appareils, et Clio affiche les corrigés modifiés.</p>
       </div>
 
-      <div class="session-card" id="sessionPanel"></div>
-
-      <details class="manual-toolbar">
-        <summary>Ouvrir une copie reçue par lien ou par fichier</summary>
-        <div class="correction-toolbar">
-          <label class="field">
-            <span>Lien ou code de correction</span>
-            <textarea id="correctionCodeInput" rows="3" placeholder="Colle ici le lien reçu du binôme..."></textarea>
-          </label>
-          <div class="toolbar-actions">
-            <button type="button" class="button primary" id="openCorrectionButton">Ouvrir la copie</button>
-            <button type="button" class="button secondary" id="exportGradesButton">Exporter les notes</button>
-            <label class="button ghost small file-button" for="correctionFileInput">
-              Ouvrir un fichier .json
-              <input type="file" id="correctionFileInput" accept="application/json,.json" hidden />
-            </label>
-          </div>
-          <p class="hint" id="correctionMessage" role="status" aria-live="polite"></p>
-        </div>
-      </details>
-
-      <div class="correction-layout">
-        <aside class="correction-list-panel">
-          <h3>Copies reçues</h3>
-          <div id="correctionList" class="correction-list"></div>
-          <p class="hint">Les copies reçues et tes notes restent sur cet appareil. Pense à exporter les notes.</p>
-        </aside>
-        <div id="correctionView" class="correction-view" aria-live="polite"></div>
-      </div>
+      <section class="answer-key" id="answerKey" aria-label="Corrigés et barème"></section>
     </section>
   </main>
 
@@ -428,7 +401,7 @@
           <button type="button" class="button primary" id="copySendLink">Copier le lien</button>
           <button type="button" class="button secondary" id="downloadCopy">Télécharger la copie (.json)</button>
         </div>
-        <p class="hint">Si la messagerie coupe le lien, envoie plutôt le fichier .json : le professeur l'ouvre dans l'onglet Correction avec « Ouvrir un fichier .json ».</p>
+        <p class="hint">Si la messagerie coupe le lien, envoie plutôt le fichier .json : le professeur l'ouvre dans Clio, espace Correction, avec « Importer une copie ».</p>
         <details class="send-fallback">
           <summary>Code de secours</summary>
           <label class="field">
@@ -483,7 +456,7 @@
         </div>
         <button type="button" class="icon-button" data-close-dialog="teacherDialog" aria-label="Fermer">×</button>
       </div>
-      <p>Entre le code professeur pour ouvrir l’onglet Correction et corriger les copies.</p>
+      <p>Entre le code professeur pour ouvrir l’espace professeur et modifier les textes.</p>
       <label class="field">
         <span>Code</span>
         <input type="password" id="teacherCodeInput" inputmode="numeric" autocomplete="off" />
