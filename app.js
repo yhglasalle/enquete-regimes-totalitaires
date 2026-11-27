@@ -346,7 +346,6 @@ function exportStatus() {
   if (!mechanisms) missing.push(`Classe les ${MECHANISMS.length} mécanismes dans la boîte à outils.`);
   if (!sort) missing.push(`Place les ${SORT_ITEMS.length} éléments du tri.`);
   if (!map) missing.push("Crée la carte mentale à partir de ton tri.");
-  if (!conclusion) missing.push("Rédige une conclusion de 3 phrases minimum.");
 
   const warnings = [];
   if (map) {
@@ -362,7 +361,7 @@ function exportStatus() {
     sort,
     map,
     conclusion,
-    blocking: identity && questions && mechanisms && sort && map && conclusion,
+    blocking: identity && questions && mechanisms && sort && map,
     missing,
     warnings
   };
@@ -2503,7 +2502,7 @@ async function sendCopyToClass() {
     return;
   }
   if (!exportStatus().blocking) {
-    if (status) status.textContent = "Complète d'abord le dossier : questions, mécanismes, tri, carte, conclusion.";
+    if (status) status.textContent = "Complète d'abord le dossier : questions, mécanismes, tri, carte.";
     return;
   }
   const button = $("#sendToClassButton");
