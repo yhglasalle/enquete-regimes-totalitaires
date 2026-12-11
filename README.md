@@ -2,7 +2,7 @@
 
 Application web pédagogique en français pour des élèves de troisième : comparer l'URSS de Staline et l'Allemagne nazie, vérifier un tableau de synthèse, puis construire une carte mentale sourcée.
 
-**Site en ligne :** https://louskyfly.github.io/enquete-regimes-totalitaires/
+**Site en ligne :** https://yhglasalle.github.io/enquete-regimes-totalitaires/
 
 > **Version contrôle** : les indices, les synthèses de dossier et les corrections automatiques sont masqués côté élèves. Les réponses du binôme (questions, mécanismes, tri, carte, conclusion) sont exportées dans le PDF et peuvent être **envoyées au professeur**, qui les corrige dans l'onglet **Correction** du même site. Pour revenir à la version d'entraînement, passer `CONTROL_MODE` à `false` dans `content.js`.
 
