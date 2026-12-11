@@ -89,8 +89,11 @@ export async function createSession(code, label = "") {
 export async function publishCopy(code, payload) {
   if (!isSyncEnabled()) throw new Error("sync-desactive");
   if (!isValidCode(code)) throw new Error("code-invalide");
-  if (!payload || !payload.id) throw new Error("copie-invalide");
-  await writeJson(`${sessionPath(code)}/copies/${payload.id}.json`, payload);
+  /* Identifiant strict : il devient un segment du chemin de la base,
+     aucun ../ ni ? ne doit pouvoir détourner l'écriture. */
+  if (!payload || !/^[A-Za-z0-9_-]{1,80}$/.test(String(payload.id || ""))) throw new Error("copie-invalide");
+  if (JSON.stringify(payload).length > 500000) throw new Error("copie-trop-grosse");
+  await writeJson(`${sessionPath(code)}/copies/${encodeURIComponent(payload.id)}.json`, payload);
   return payload.id;
 }
 

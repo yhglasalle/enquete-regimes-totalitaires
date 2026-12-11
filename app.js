@@ -39,14 +39,46 @@ let selectedSortItem = null;
 let suppressSortClick = false;
 let textOverrides = {};
 let editMode = false;
-const TEACHER_CODE = "314324";
-let teacherMode = (() => {
+/* Code professeur : seule son empreinte SHA-256 est dans le fichier. */
+const TEACHER_SHA256 = "b96fab1c10a9c5c79dea6046fcdb512962e9bcea3a47c67be84c1c9a273d3b4a";
+const TEACHER_KEY = "enquete-teacher";
+const TEACHER_LOCK_KEY = "enquete-teacher-lock";
+async function sha256hex(value) {
+  if (!window.crypto || !crypto.subtle) return "";
   try {
-    return localStorage.getItem("enquete-teacher") === "1";
-  } catch (_) {
-    return false;
-  }
-})();
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value).trim()));
+    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch (_) { return ""; }
+}
+function teacherProofValid() {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(TEACHER_KEY) || "null");
+    return !!(raw && raw.v === 2 && raw.h === TEACHER_SHA256 && raw.exp > Date.now());
+  } catch (_) { return false; }
+}
+const LOCK_DELAYS = [0, 0, 5000, 15000, 30000, 60000, 120000, 300000];
+function lockRead() {
+  try {
+    const v = JSON.parse(localStorage.getItem(TEACHER_LOCK_KEY) || "null");
+    if (!v || typeof v !== "object") return { n: 0, until: 0, at: 0 };
+    if (Date.now() - (v.at || 0) > 15 * 60000 && !(v.until > Date.now())) return { n: 0, until: 0, at: 0 };
+    return { n: Math.min(50, Math.max(0, Number(v.n) || 0)), until: Number(v.until) || 0, at: Number(v.at) || 0 };
+  } catch (_) { return { n: 0, until: 0, at: 0 }; }
+}
+function lockFail() {
+  const v = lockRead();
+  v.n += 1; v.at = Date.now();
+  const delay = LOCK_DELAYS[Math.min(v.n, LOCK_DELAYS.length - 1)];
+  v.until = delay ? Date.now() + delay : 0;
+  try { localStorage.setItem(TEACHER_LOCK_KEY, JSON.stringify(v)); } catch (_) {}
+  return delay;
+}
+function lockMessage(ms) {
+  const sec = Math.ceil(ms / 1000);
+  return "Trop d'essais. Réessaie dans " + (sec >= 60 ? Math.ceil(sec / 60) + " min" : sec + " s") + ".";
+}
+let teacherMode = teacherProofValid();
+try { localStorage.removeItem("enquete-teacher"); } catch (_) {}
 
 function applyTeacherMode() {
   const item = $(".teacher-tab-item");
@@ -65,18 +97,25 @@ function openTeacherDialog() {
   setTimeout(() => input && input.focus(), 60);
 }
 
-function submitTeacherCode() {
+async function submitTeacherCode() {
   const input = $("#teacherCodeInput");
   const message = $("#teacherCodeMessage");
+  const remaining = Math.max(0, lockRead().until - Date.now());
+  if (remaining > 0) {
+    if (message) message.textContent = lockMessage(remaining);
+    return;
+  }
   const value = input ? input.value.trim() : "";
-  if (value !== TEACHER_CODE) {
-    if (message) message.textContent = "Code incorrect.";
-    if (input) input.value = "";
+  if ((await sha256hex(value)) !== TEACHER_SHA256) {
+    const delay = lockFail();
+    if (message) message.textContent = "Code incorrect." + (delay ? " " + lockMessage(delay) : "");
+    if (input) { input.value = ""; input.select(); }
     return;
   }
   teacherMode = true;
   try {
-    localStorage.setItem("enquete-teacher", "1");
+    localStorage.removeItem(TEACHER_LOCK_KEY);
+    sessionStorage.setItem(TEACHER_KEY, JSON.stringify({ v: 2, h: TEACHER_SHA256, exp: Date.now() + 6 * 3600000 }));
   } catch (_) {}
   applyTeacherMode();
   const dialog = $("#teacherDialog");
@@ -132,18 +171,36 @@ function textTarget(key) {
   return null;
 }
 
+/* Seuls les textes éditables par le professeur peuvent être remplacés
+   via le canal partagé : jamais réponses attendues, points, URL, id. */
+const EDITABLE_TEXT = [
+  /^briefing\.(mission|rules|warning|method)$/,
+  /^briefing\.(intro|steps|objectives)\.\d{1,3}$/,
+  /^dossier\.[A-Za-z0-9_-]+\.title$/,
+  /^dossier\.[A-Za-z0-9_-]+\.texts\.\d{1,3}\.(title|paragraphs\.\d{1,3})$/,
+  /^question\.[A-Za-z0-9_-]+\.(prompt|correction)$/,
+  /^mechanism\.[A-Za-z0-9_-]+\.(label|feedback)$/,
+  /^sort\.[A-Za-z0-9_-]+\.(text|feedback)$/,
+  /^evaluation\.(map|conclusion)\.correction$/
+];
+const isEditableText = (key) => EDITABLE_TEXT.some((re) => re.test(key));
+
 function setTextPath(target, rest, value) {
   let node = target.obj;
   for (let i = 0; i < rest.length - 1; i += 1) {
+    if (rest[i] === "__proto__" || rest[i] === "constructor" || rest[i] === "prototype") return;
     node = node[rest[i]];
-    if (node === undefined || node === null) return;
+    if (!node || typeof node !== "object") return;
   }
-  node[rest[rest.length - 1]] = value;
+  const last = rest[rest.length - 1];
+  if (typeof node[last] !== "string") return;
+  node[last] = value;
 }
 
 function applyTextOverrides() {
-  Object.entries(textOverrides).forEach(([key, value]) => {
-    if (typeof value !== "string" || !value.trim()) return;
+  Object.entries(textOverrides).slice(0, 400).forEach(([key, value]) => {
+    if (typeof value !== "string" || !value.trim() || value.length > 4000) return;
+    if (!isEditableText(key)) return;
     const target = textTarget(key);
     if (!target) return;
     try {
@@ -153,6 +210,7 @@ function applyTextOverrides() {
 }
 
 function saveTextEdit(key, value) {
+  if (!teacherMode || !isEditableText(key)) return;
   const target = textTarget(key);
   if (!target) return;
   try {
@@ -163,6 +221,7 @@ function saveTextEdit(key, value) {
 }
 
 function setEditMode(next) {
+  if (next && !teacherMode) { openTeacherDialog(); return; }
   editMode = Boolean(next);
   document.body.classList.toggle("is-edit-mode", editMode);
   const button = $("#editContentButton");
@@ -188,6 +247,10 @@ function esc(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function safeUrl(url) {
+  return /^https:\/\//i.test(String(url || "")) ? String(url) : "#";
 }
 
 function slugify(value) {
@@ -229,25 +292,29 @@ function defaultState() {
 
 function normalizeState(raw) {
   const base = defaultState();
-  if (!raw || typeof raw !== "object") return base;
-  const merged = { ...base, ...raw };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
+  const S = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+  const merged = { ...base };
   merged.version = 1;
-  merged.step = clamp(Number(merged.step) || 0, 0, 6);
-  merged.submissionId = String(merged.submissionId || "");
-  merged.sentAt = String(merged.sentAt || "");
-  merged.studentName = String(merged.studentName || "");
-  merged.conclusion = String(merged.conclusion || "");
+  merged.createdAt = S(raw.createdAt, 40) || base.createdAt;
+  merged.updatedAt = S(raw.updatedAt, 40) || null;
+  merged.step = clamp(Number(raw.step) || 0, 0, 6);
+  merged.submissionId = /^[A-Za-z0-9_-]{1,80}$/.test(String(raw.submissionId || "")) ? String(raw.submissionId) : "";
+  merged.sentAt = S(raw.sentAt, 40);
+  merged.studentName = S(raw.studentName, 120);
+  merged.conclusion = S(raw.conclusion, 8000);
+  merged.exportedAt = S(raw.exportedAt, 40) || null;
   if (raw.group && Array.isArray(raw.group.members)) {
     const members = raw.group.members
       .slice(0, 2)
       .map((member) => ({
-        firstName: String(member.firstName || ""),
-        lastName: String(member.lastName || "")
+        firstName: S(member && member.firstName, 60),
+        lastName: S(member && member.lastName, 60)
       }));
     while (members.length < 2) members.push(emptyMember());
-    merged.group = { className: String(raw.group.className || ""), members };
+    merged.group = { className: S(raw.group.className, 60), members };
   } else {
-    const legacy = String(raw.studentName || "").trim();
+    const legacy = merged.studentName.trim();
     const parts = legacy.split(/\s+/).filter(Boolean);
     const members = [emptyMember(), emptyMember()];
     if (legacy) {
@@ -258,14 +325,31 @@ function normalizeState(raw) {
     }
     merged.group = { className: "", members };
   }
-  merged.dossiers = { ...(raw.dossiers || {}) };
-  merged.mechanisms = { ...(raw.mechanisms || {}) };
-  merged.sort = { ...(raw.sort || {}) };
+  merged.dossiers = {};
+  DOSSIERS.forEach((d) => {
+    const answers = {};
+    const rawAnswers = raw.dossiers && typeof raw.dossiers === "object" ? raw.dossiers[d.id]?.answers : null;
+    d.questions.forEach((q) => { answers[q.id] = S(rawAnswers && rawAnswers[q.id], 8000); });
+    merged.dossiers[d.id] = { answers, done: Boolean(raw.dossiers?.[d.id]?.done) };
+  });
+  merged.mechanisms = {};
+  MECHANISMS.forEach((m) => {
+    const c = raw.mechanisms && typeof raw.mechanisms === "object" ? raw.mechanisms[m.id] : null;
+    merged.mechanisms[m.id] = {
+      choice: ["urss", "allemagne", "both"].includes(c?.choice) ? c.choice : "",
+      checked: Boolean(c?.checked)
+    };
+  });
+  merged.sort = {};
+  SORT_ITEMS.forEach((i) => {
+    const c = raw.sort && typeof raw.sort === "object" ? raw.sort[i.id] : "";
+    if (["commun", "urss", "allemagne", "nuance"].includes(c)) merged.sort[i.id] = c;
+  });
   merged.sortChecked = Boolean(raw.sortChecked);
-  merged.checklistManual = { ...base.checklistManual, ...(raw.checklistManual || {}) };
+  merged.checklistManual = { nuance: Boolean(raw.checklistManual?.nuance) };
   merged.map =
     raw.map && Array.isArray(raw.map.nodes) && Array.isArray(raw.map.links)
-      ? raw.map
+      ? { nodes: raw.map.nodes.slice(0, 200), links: raw.map.links.slice(0, 400), view: raw.map.view }
       : { nodes: [], links: [], view: { x: 0, y: 0, s: 1 } };
   return merged;
 }
@@ -623,9 +707,9 @@ function openDossier(id) {
   $("#dossierDialogTitle").textContent = dossier.title;
 
   const sourceLinks = [
-    `<a href="${esc(dossier.url)}" target="_blank" rel="noopener">${esc(dossier.urlLabel)}</a>`,
+    `<a href="${esc(safeUrl(dossier.url))}" target="_blank" rel="noopener noreferrer">${esc(dossier.urlLabel)}</a>`,
     ...(dossier.extraSources || []).map(
-      (s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`
+      (s) => `<a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.label)}</a>`
     )
   ].join("");
 
@@ -1451,7 +1535,7 @@ function renderSources() {
   list.innerHTML = docs
     .map(
       (b) =>
-        `<li>${esc(b.label)}${b.consulted ? ` <span class="muted">(consulté le ${esc(b.consulted)})</span>` : ""}<br><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url)}</a></li>`
+        `<li>${esc(b.label)}${b.consulted ? ` <span class="muted">(consulté le ${esc(b.consulted)})</span>` : ""}<br><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener noreferrer">${esc(b.url)}</a></li>`
     )
     .join("");
 }
@@ -1749,14 +1833,18 @@ function compactSubmission(submission) {
 }
 
 function expandSubmission(payload) {
-  if (payload && payload.version === 1) return payload;
-  if (!payload || payload.v !== 2) throw new Error("Format de copie inconnu");
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Format de copie inconnu");
+  if (payload.version === 1) {
+    const clean = normalizeState(payload);
+    return { ...clean, id: clean.submissionId, submittedAt: String(payload.submittedAt || "").slice(0, 40) };
+  }
+  if (payload.v !== 2) throw new Error("Format de copie inconnu");
   const dossiers = {};
   DOSSIERS.forEach((dossier) => {
     const answers = {};
     dossier.questions.forEach((question) => {
       const index = QUESTION_IDS.indexOf(question.id);
-      answers[question.id] = payload.a?.[index] || "";
+      answers[question.id] = typeof payload.a?.[index] === "string" ? payload.a[index].slice(0, 8000) : "";
     });
     dossiers[dossier.id] = { answers };
   });
@@ -1770,7 +1858,7 @@ function expandSubmission(payload) {
     const column = COLUMN_FROM_CODE[payload.s?.[index]] || "";
     if (column) sort[id] = column;
   });
-  const nodes = (payload.n || []).map((row, index) => ({
+  const nodes = (Array.isArray(payload.n) ? payload.n.slice(0, 200) : []).filter(Array.isArray).map((row, index) => ({
     id: row[0] || `n-${index}`,
     category: row[1] || "commun",
     x: Number(row[2]) || 0,
@@ -1783,7 +1871,7 @@ function expandSubmission(payload) {
     source: row[9] || "",
     sourceUrl: row[10] || ""
   }));
-  const links = (payload.l || [])
+  const links = (Array.isArray(payload.l) ? payload.l.slice(0, 400) : [])
     .filter((row) => row && row[0] && row[1])
     .map((row, index) => ({ id: `l-${index}`, from: row[0], to: row[1], label: row[2] || "" }));
   return {
@@ -1791,14 +1879,14 @@ function expandSubmission(payload) {
     id: payload.id,
     submittedAt: payload.at,
     group: {
-      className: payload.g?.[0] || "",
-      members: (payload.g?.[1] || []).map(([firstName, lastName]) => ({ firstName: firstName || "", lastName: lastName || "" }))
+      className: String(payload.g?.[0] || "").slice(0, 60),
+      members: (Array.isArray(payload.g?.[1]) ? payload.g[1].slice(0, 4) : []).map((m) => ({ firstName: String(Array.isArray(m) ? m[0] || "" : "").slice(0, 60), lastName: String(Array.isArray(m) ? m[1] || "" : "").slice(0, 60) }))
     },
     dossiers,
     mechanisms,
     sort,
     map: { nodes, links },
-    conclusion: payload.c || ""
+    conclusion: typeof payload.c === "string" ? payload.c.slice(0, 8000) : ""
   };
 }
 
@@ -2038,6 +2126,7 @@ function bindCorrection() {
 
 async function importBackup(file) {
   try {
+    if (!file || file.size > 1000000) throw new Error("trop gros");
     const text = await file.text();
     const parsed = JSON.parse(text);
     if (!parsed || !parsed.map || !Array.isArray(parsed.map.nodes)) {

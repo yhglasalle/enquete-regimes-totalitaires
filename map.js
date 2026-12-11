@@ -117,42 +117,46 @@ function defaultSize(category, shape) {
 }
 
 function normalize(data) {
+  const seen = new Set();
   const nodes = Array.isArray(data && data.nodes)
     ? data.nodes
-        .filter((n) => n && n.id)
+        .slice(0, 200)
+        .filter((n) => n && typeof n === "object" && n.id && !seen.has(String(n.id)) && seen.add(String(n.id)))
         .map((n) => {
-          const category = CATEGORIES[n.category] ? n.category : "commun";
+          const category = Object.prototype.hasOwnProperty.call(CATEGORIES, n.category) ? n.category : "commun";
           const shape = SHAPES.some((s) => s.id === n.shape) ? n.shape : "rounded";
           const size = defaultSize(category, shape);
+          const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
           return {
-            id: String(n.id),
-            title: String(n.title || "Idée"),
+            id: String(n.id).slice(0, 64),
+            title: str(n.title, 300) || "Idée",
             category,
             shape,
-            x: Number.isFinite(n.x) ? n.x : 3600,
-            y: Number.isFinite(n.y) ? n.y : 2800,
-            w: Number.isFinite(n.w) ? n.w : size.w,
-            h: Number.isFinite(n.h) ? n.h : size.h,
-            note: String(n.note || ""),
-            source: String(n.source || ""),
-            sourceUrl: String(n.sourceUrl || "")
+            x: Number.isFinite(n.x) ? clamp(n.x, -10000, 20000) : 3600,
+            y: Number.isFinite(n.y) ? clamp(n.y, -10000, 20000) : 2800,
+            w: Number.isFinite(n.w) ? clamp(n.w, 40, 2000) : size.w,
+            h: Number.isFinite(n.h) ? clamp(n.h, 30, 2000) : size.h,
+            note: str(n.note, 2000),
+            source: str(n.source, 500),
+            sourceUrl: str(n.sourceUrl, 500)
           };
         })
     : [];
   const ids = new Set(nodes.map((n) => n.id));
   const links = Array.isArray(data && data.links)
     ? data.links
-        .filter((l) => l && l.from && l.to && l.from !== l.to && ids.has(l.from) && ids.has(l.to))
+        .slice(0, 400)
+        .filter((l) => l && typeof l === "object" && l.from && l.to && l.from !== l.to && ids.has(String(l.from)) && ids.has(String(l.to)))
         .map((l) => ({
-          id: String(l.id || uid("l")),
+          id: String(l.id || uid("l")).slice(0, 64),
           from: String(l.from),
           to: String(l.to),
-          label: String(l.label || "")
+          label: typeof l.label === "string" ? l.label.slice(0, 200) : ""
         }))
     : [];
   const view =
     data && data.view && Number.isFinite(data.view.x) && Number.isFinite(data.view.y) && Number.isFinite(data.view.s)
-      ? { x: data.view.x, y: data.view.y, s: clamp(data.view.s, 0.2, 2.6) }
+      ? { x: clamp(data.view.x, -20000, 20000), y: clamp(data.view.y, -20000, 20000), s: clamp(data.view.s, 0.2, 2.6) }
       : { x: 0, y: 0, s: 1 };
   return { nodes, links, view };
 }

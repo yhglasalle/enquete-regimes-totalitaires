@@ -17,10 +17,27 @@ window.EnqueteTexts = (() => {
   let loadWaiters = [];
   let timer = null;
 
+  /* Textes reçus : clés sûres, valeurs chaînes bornées, rien d'autre. */
+  function clean(value) {
+    const out = {};
+    if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+    let n = 0;
+    for (const [k, v] of Object.entries(value)) {
+      if (n >= 400) break;
+      if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+      if (typeof v !== "string" || v.length > 4000) continue;
+      out[k.slice(0, 200)] = v;
+      n += 1;
+    }
+    if (typeof value.__sort_extra === "string") out.__sort_extra = value.__sort_extra.slice(0, 65536);
+    if (typeof value.__at === "string") out.__at = value.__at.slice(0, 40);
+    return out;
+  }
+
   function finish(value) {
     if (loaded) return;
     loaded = true;
-    overrides = value && typeof value === "object" ? value : {};
+    overrides = clean(value);
     if (timer) {
       clearTimeout(timer);
       timer = null;
@@ -63,7 +80,7 @@ window.EnqueteTexts = (() => {
       reconnectPeriod: 6000
     });
     client.on("message", (topic, payload) => {
-      if (topic !== TOPIC) return;
+      if (topic !== TOPIC || payload.length > 524288) return;
       try {
         finish(JSON.parse(payload.toString()));
       } catch (_) {}
@@ -94,7 +111,7 @@ window.EnqueteTexts = (() => {
   }
 
   function save(next) {
-    overrides = next && typeof next === "object" ? next : {};
+    overrides = clean(next);
     connect((ok) => {
       if (!ok) return;
       client.publish(TOPIC, JSON.stringify(overrides), { qos: 1, retain: true });
