@@ -1658,7 +1658,7 @@ function backup() {
 
 const CLASS_CODE_KEY = "enquete-classe-code-v1";
 /* La correction et la création des codes de session se font dans Clio. */
-const CLIO_CORRECTION_URL = "https://louskyfly.github.io/kleo/#/correction";
+const CLIO_CORRECTION_URL = "https://yhglasalle.github.io/clio/#/correction";
 let pendingSubmission = null;
 let classCode = "";
 
