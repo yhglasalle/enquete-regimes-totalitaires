@@ -5,7 +5,7 @@
 /* Aucune donnée d'élève n'y transite.                                */
 /* ================================================================== */
 window.EnqueteTexts = (() => {
-  const BROKER = "wss://test.mosquitto.org:8081/mqtt";
+  const BROKER = "wss://broker.emqx.io:8084/mqtt";
   const TOPIC = "enquete-regimes/texts/v1";
   const TIMEOUT = 1500;
 

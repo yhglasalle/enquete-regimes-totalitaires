@@ -2173,6 +2173,7 @@ function renderAll() {
   if (conclusion && document.activeElement !== conclusion) conclusion.value = state.conclusion || "";
   updateConclusionCount();
   renderExportGate();
+  applyTextOverrides();
 }
 
 function bindStatic() {
