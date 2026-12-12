@@ -28,7 +28,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
 const STEP_LABELS = ["Briefing", "Enquête", "Mécanismes", "Comparer", "Carte", "Vérifier", "Correction"];
-const SORT_COLUMN_IDS = SORT_COLUMNS.map((c) => c.id);
+const SORT_COLUMN_IDS = SORT_COLUMNS.filter((c) => c.id !== "nuance").map((c) => c.id);
 
 let state = null;
 let saveTimer = null;
@@ -209,6 +209,69 @@ function applyTextOverrides() {
   });
 }
 
+let sortExtra = [];
+function loadSortExtras() {
+  sortExtra = [];
+  try { sortExtra = JSON.parse(textOverrides.__sort_extra || "[]") || []; } catch (e) { sortExtra = []; }
+  sortExtra.forEach((item) => {
+    if (!item || !item.id) return;
+    if (SORT_ITEMS.some((x) => x.id === item.id)) return;
+    SORT_ITEMS.push(item);
+  });
+}
+function saveSortExtras() {
+  if (sortExtra.length) textOverrides.__sort_extra = JSON.stringify(sortExtra);
+  else delete textOverrides.__sort_extra;
+  if (window.EnqueteTexts) window.EnqueteTexts.save({ ...textOverrides });
+}
+
+function addSortExtra() {
+  const input = $("#sortExtraText");
+  const select = $("#sortExtraColumn");
+  const text = input ? input.value.trim() : "";
+  if (!text) { if (input) input.focus(); return; }
+  const item = {
+    id: "sx-" + Date.now().toString(36),
+    text,
+    answer: select ? select.value : SORT_COLUMN_IDS[0],
+    feedback: "Élément ajouté par le professeur.",
+    points: 0.25,
+    extra: true
+  };
+  SORT_ITEMS.push(item);
+  sortExtra.push(item);
+  delete state.sort[item.id];
+  saveSortExtras();
+  renderSort();
+  toast("Tuile ajoutée.");
+}
+
+function removeSortExtra(id) {
+  const index = SORT_ITEMS.findIndex((x) => x.id === id);
+  if (index >= 0) SORT_ITEMS.splice(index, 1);
+  sortExtra = sortExtra.filter((x) => x.id !== id);
+  delete state.sort[id];
+  saveSortExtras();
+  renderSort();
+  toast("Tuile supprimée.");
+}
+
+function renderSortExtraEditor() {
+  const mount = $("#sortExtraEditor");
+  if (!mount) return;
+  mount.hidden = !editMode;
+  if (!editMode) { mount.innerHTML = ""; return; }
+  mount.innerHTML = `<div class="sort-extra-form">
+      <input id="sortExtraText" type="text" maxlength="160" placeholder="Texte de la nouvelle tuile…" aria-label="Texte de la nouvelle tuile">
+      <select id="sortExtraColumn" aria-label="Bonne colonne">${SORT_COLUMNS.filter((c) => c.id !== "nuance").map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("")}</select>
+      <button type="button" class="button primary small" id="sortExtraAdd">+ Ajouter la tuile</button>
+    </div>
+    ${sortExtra.length ? `<ul class="sort-extra-list">${sortExtra.map((i) => `<li><span>${esc(i.text)}</span><span class="muted">${esc(i.answer)}</span><button type="button" class="link-danger" data-sort-extra-del="${esc(i.id)}">Supprimer</button></li>`).join("")}</ul>` : ""}`;
+  $("#sortExtraAdd")?.addEventListener("click", addSortExtra);
+  $("#sortExtraText")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addSortExtra(); } });
+  mount.querySelectorAll("[data-sort-extra-del]").forEach((b) => b.addEventListener("click", () => removeSortExtra(b.dataset.sortExtraDel)));
+}
+
 function saveTextEdit(key, value) {
   if (!teacherMode || !isEditableText(key)) return;
   const target = textTarget(key);
@@ -228,6 +291,7 @@ function setEditMode(next) {
   if (button) button.textContent = editMode ? "Terminer l’édition" : "Modifier les textes";
   const banner = $("#editBanner");
   if (banner) banner.hidden = !editMode;
+  if (typeof renderSort === "function") renderSort();
   if (!editMode) {
     $('[data-edit][contenteditable]').forEach((el) => el.removeAttribute("contenteditable"));
   }
@@ -955,12 +1019,15 @@ function renderSort() {
         .map(
           (item) => `<div class="sort-item ${selectedSortItem === item.id ? "is-selected" : ""}" data-sort-id="${esc(item.id)}">
             <button type="button" class="sort-item-main" data-sort-id="${esc(item.id)}" data-edit="sort.${esc(item.id)}.text">${esc(item.text)}</button>
+            ${item.extra && editMode ? `<button type="button" class="sort-extra-del" data-sort-item-del="${esc(item.id)}" aria-label="Supprimer cette tuile">×</button>` : ""}
           </div>`
         )
         .join("")
     : `<p class="muted">Tous les éléments sont placés. Tu peux encore les déplacer.</p>`;
 
-  board.innerHTML = SORT_COLUMNS.map((col) => {
+  renderSortExtraEditor();
+
+  board.innerHTML = SORT_COLUMNS.filter((col) => col.id !== "nuance").map((col) => {
     const items = SORT_ITEMS.filter((item) => state.sort[item.id] === col.id);
     return `<section class="sort-column column-${esc(col.id)}" data-column="${esc(col.id)}" aria-labelledby="col-${esc(col.id)}">
       <div class="sort-column-head">
@@ -1050,6 +1117,13 @@ function placeSortItem(id, column) {
 }
 
 function bindSort() {
+  document.addEventListener("click", (event) => {
+    const del = event.target.closest("[data-sort-item-del]");
+    if (!del) return;
+    event.preventDefault();
+    event.stopPropagation();
+    removeSortExtra(del.dataset.sortItemDel);
+  }, true);
   const board = $("#sortBoard");
   const pool = $("#sortPool");
   if (!board || !pool) return;
@@ -1297,12 +1371,6 @@ function checklistItems() {
     { id: "allemagne", ok: count("allemagne") >= 3, label: "Au moins 3 éléments propres à l'Allemagne nazie.", tip: "Lois de Nuremberg, autarcie, réarmement, Führer..." },
     { id: "links", ok: links.length >= 4, label: "Au moins 4 liens relient les idées.", tip: "Relie les branches au sujet central, puis les exemples aux branches." },
     { id: "conclusion", ok: conclusionOk, label: "La conclusion fait au moins 3 phrases.", tip: "Rédige 3 à 5 phrases dans l'étape Vérifier." },
-    {
-      id: "nuance",
-      ok: Boolean(state.checklistManual.nuance),
-      label: "J'ai relu les éléments « à vérifier / à nuancer ».",
-      tip: "Vérifie que tu peux expliquer pourquoi une affirmation est fausse, imprécise ou de la propagande."
-    }
   ];
 }
 
@@ -1311,7 +1379,6 @@ function renderChecklist() {
   if (!list) return;
   const items = checklistItems();
   const okCount = items.filter((i) => i.ok).length;
-  const manual = state.checklistManual.nuance;
   list.innerHTML =
     items
       .map((item) => {
@@ -1319,11 +1386,6 @@ function renderChecklist() {
         return `<li class="${item.ok ? "is-ok" : "is-todo"}" data-check-id="${esc(item.id)}">
             <span class="check-icon" aria-hidden="true">${item.ok ? "✓" : "○"}</span>
             <span class="check-body"><strong>${esc(item.label)}</strong>${tip && !item.ok ? `<span class="check-tip">${esc(tip)}</span>` : ""}</span>
-            ${
-              item.id === "nuance"
-                ? `<input type="checkbox" id="manualNuance" ${manual ? "checked" : ""} aria-label="J'ai relu les éléments à vérifier ou à nuancer" />`
-                : ""
-            }
           </li>`;
       })
       .join("") +
@@ -1503,10 +1565,15 @@ function initMapOnce() {
 }
 
 function bindMapToolbar() {
-  $("#mapAddNode").addEventListener("click", () => addNode());
-  $("#mapStartLink").addEventListener("click", () => startLink());
-  $("#mapUndo").addEventListener("click", () => undo());
-  $("#mapRedo").addEventListener("click", () => redo());
+  window.CLIO_MAP_READONLY = CONTROL_MODE;
+  if (CONTROL_MODE) {
+    document.body.classList.add("control-mode");
+  } else {
+    $("#mapAddNode").addEventListener("click", () => addNode());
+    $("#mapStartLink").addEventListener("click", () => startLink());
+    $("#mapUndo").addEventListener("click", () => undo());
+    $("#mapRedo").addEventListener("click", () => redo());
+  }
   $("#mapZoomIn").addEventListener("click", () => zoomIn());
   $("#mapZoomOut").addEventListener("click", () => zoomOut());
   $("#mapFit").addEventListener("click", () => fitView());
@@ -1791,7 +1858,7 @@ const SORT_IDS = SORT_ITEMS.map((item) => item.id);
 const MECHANISM_CODES = { urss: "u", allemagne: "a", both: "b" };
 const MECHANISM_FROM_CODE = { u: "urss", a: "allemagne", b: "both" };
 const COLUMN_CODES = { commun: "c", urss: "u", allemagne: "a", nuance: "n" };
-const COLUMN_FROM_CODE = { c: "commun", u: "urss", a: "allemagne", n: "nuance" };
+const COLUMN_FROM_CODE = { c: "commun", u: "urss", a: "allemagne", n: "allemagne" };
 
 /** Forme compacte : réduit le lien de correction sans rien perdre du contenu. */
 function compactSubmission(submission) {
@@ -2300,6 +2367,7 @@ async function init() {
     }
     window.EnqueteTexts.load((loaded) => {
       textOverrides = loaded || {};
+      loadSortExtras();
       applyTextOverrides();
       resolve();
     });

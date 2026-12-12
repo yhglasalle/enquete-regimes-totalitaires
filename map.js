@@ -372,6 +372,7 @@ function handleNodeKeydown(event, node) {
     return;
   }
   if (event.key === "Delete" || event.key === "Backspace") {
+    if (window.CLIO_MAP_READONLY) return;
     event.preventDefault();
     deleteNode(node.id);
     return;

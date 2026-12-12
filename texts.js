@@ -5,12 +5,19 @@
 /* Aucune donnée d'élève n'y transite.                                */
 /* ================================================================== */
 window.EnqueteTexts = (() => {
-  const BROKER = "wss://broker.emqx.io:8084/mqtt";
+  const BROKERS = [
+    "wss://broker.emqx.io:8084/mqtt",
+    "wss://broker.hivemq.com:8884/mqtt",
+    "wss://test.mosquitto.org:8081/mqtt"
+  ];
   const TOPIC = "enquete-regimes/texts/v1";
   const TIMEOUT = 1500;
 
-  let client = null;
+  let clients = [];
   let connected = false;
+  let pending = null;
+  let pendingAt = "";
+  let settleTimer = null;
   let connectWaiters = [];
   let overrides = {};
   let loaded = false;
@@ -56,7 +63,7 @@ window.EnqueteTexts = (() => {
       cb?.(false);
       return;
     }
-    if (client) {
+    if (clients.length) {
       if (connected) {
         cb?.(true);
         return;
@@ -73,29 +80,38 @@ window.EnqueteTexts = (() => {
       return;
     }
 
-    client = mqtt.connect(BROKER, {
-      clientId: "enquete-" + Math.random().toString(16).slice(2),
-      clean: true,
-      connectTimeout: 5000,
-      reconnectPeriod: 6000
+    BROKERS.forEach((url) => {
+      const c = mqtt.connect(url, {
+        clientId: "enquete-" + Math.random().toString(16).slice(2),
+        clean: true,
+        connectTimeout: 5000,
+        reconnectPeriod: 6000
+      });
+      c.on("message", (topic, payload) => {
+        if (topic !== TOPIC || payload.length > 524288) return;
+        try {
+          const data = JSON.parse(payload.toString());
+          const at = String((data && data.__at) || "");
+          if (!pending || at >= pendingAt) { pending = data; pendingAt = at; }
+          if (timer) { clearTimeout(timer); timer = null; }
+          clearTimeout(settleTimer);
+          settleTimer = setTimeout(() => finish(pending), 600);
+        } catch (_) {}
+      });
+      c.on("connect", () => {
+        c.subscribe(TOPIC, { qos: 1 });
+        if (connected) return;
+        connected = true;
+        connectWaiters.forEach((waiter) => waiter?.(true));
+        connectWaiters = [];
+        cb?.(true);
+      });
+      c.on("close", () => {
+        if (clients.every((x) => !x.connected)) connected = false;
+      });
+      c.on("error", () => {});
+      clients.push(c);
     });
-    client.on("message", (topic, payload) => {
-      if (topic !== TOPIC || payload.length > 524288) return;
-      try {
-        finish(JSON.parse(payload.toString()));
-      } catch (_) {}
-    });
-    client.on("connect", () => {
-      connected = true;
-      client.subscribe(TOPIC, { qos: 1 });
-      connectWaiters.forEach((waiter) => waiter?.(true));
-      connectWaiters = [];
-      cb?.(true);
-    });
-    client.on("close", () => {
-      connected = false;
-    });
-    client.on("error", () => {});
   }
 
   function load(cb) {
@@ -114,7 +130,10 @@ window.EnqueteTexts = (() => {
     overrides = clean(next);
     connect((ok) => {
       if (!ok) return;
-      client.publish(TOPIC, JSON.stringify(overrides), { qos: 1, retain: true });
+      const payload = JSON.stringify({ ...overrides, __at: String(Date.now()) });
+      clients.forEach((c) => {
+        try { if (c.connected) c.publish(TOPIC, payload, { qos: 1, retain: true }); } catch (_) {}
+      });
     });
   }
 

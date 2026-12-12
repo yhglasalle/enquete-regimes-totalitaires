@@ -445,7 +445,7 @@ export const SORT_ITEMS = [
     id: "s11",
     text: "Le nazisme est un socialisme parce que le parti s'appelle NSDAP",
     nodeTitle: "Le nazisme est-il socialiste ?",
-    answer: "nuance",
+    answer: "allemagne",
     points: 0.25,
     feedback: "Faux. Le nom du parti ne définit pas son économie : l'Allemagne nazie maintient la propriété privée et réprime les syndicats et la gauche."
   },
@@ -469,7 +469,7 @@ export const SORT_ITEMS = [
     id: "s15",
     text: "Une affiche du parti montre le chef acclamé par la foule : elle prouve que tout le peuple l'admire.",
     nodeTitle: "Une affiche = l'opinion du peuple ?",
-    answer: "nuance",
+    answer: "allemagne",
     points: 0.25,
     feedback:
       "C'est de la propagande : l'affiche montre ce que le parti veut faire croire, pas l'opinion réelle de toute la population. Il faut la confronter à d'autres sources."
@@ -478,7 +478,7 @@ export const SORT_ITEMS = [
     id: "s16",
     text: "Un journal officiel du parti présente les réalisations du régime : c'est un témoignage neutre.",
     nodeTitle: "Un journal du parti = neutre ?",
-    answer: "nuance",
+    answer: "allemagne",
     points: 0.25,
     feedback:
       "Non : un journal officiel est un média de propagande. Il donne la version du parti et doit être identifié comme tel, puis comparé à d'autres documents."
