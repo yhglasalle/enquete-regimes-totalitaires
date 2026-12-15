@@ -1,28 +1,58 @@
 /* ==================================================================
-   Clio - edition des textes dans une activite interactive
-   S'active avec ?clioedit=1 (ou apres deverrouillage dans la session).
-   Les modifications sont gardees sur l'appareil et publiees sur le
-   serveur de classe pour que les eleves voient les textes corriges.
-   Aucune image n'est modifiee, aucune structure n'est touchee.
+   Clio - édition des textes d'une activité interactive (v2, unifié)
+   Même système pour toutes les activités : ?clioedit=1 (ou ?edit=1),
+   code professeur, clic sur un texte, Enregistrer.
+
+   Fiabilité :
+   - chaque modification est d'abord gardée sur l'appareil ;
+   - l'envoi part sur 3 serveurs de classe en parallèle, en message
+     retenu, avec accusé de réception ; hors ligne, il repart tout
+     seul dès que la connexion revient (file d'attente persistante) ;
+   - les textes modifiés sont réappliqués en permanence : après avoir
+     quitté le mode édition, à chaque changement d'écran, et même si
+     le serveur répond en retard ;
+   - un texte est retrouvé par son contenu d'origine (empreinte),
+     jamais par sa position dans l'écran ;
+   - en cas de versions concurrentes, la plus récente gagne ; des
+     modifications locales non encore envoyées ne sont jamais perdues
+     (fusion, le local gagne à égalité).
+
+   Sécurité (site statique, canal public : durci au maximum) :
+   - code professeur vérifié par empreinte SHA-256, jamais en clair ;
+   - blocage progressif après essais ratés (2 libres, puis 5 s à 5 min) ;
+   - session d'édition expirante (4 h), aucun code dans l'adresse ;
+   - tout ce qui arrive du serveur est validé strictement (format des
+     clés, nombre et taille bornés) et inséré en texte brut uniquement :
+     aucun HTML, aucun script ne peut passer par un texte modifié.
+   Limite connue : le canal étant public, quelqu'un qui lit le code
+   source pourrait théoriquement y publier. La validation borne les
+   dégâts à du texte brut borné ; une vraie authentification d'écriture
+   demanderait un serveur avec comptes.
    ================================================================== */
 (function () {
   'use strict';
 
   const script = document.currentScript;
-  const PROJECT = (script && script.dataset.project)
+  const rawProject = (script && script.dataset.project)
     || document.documentElement.dataset.clioProject
     || 'activite';
+  const PROJECT = /^[A-Za-z0-9_-]{1,64}$/.test(rawProject) ? rawProject : 'activite';
   const BROKERS = [
     'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt',
     'wss://test.mosquitto.org:8081/mqtt'
   ];
   const TOPIC = 'clio/edit/v1/' + PROJECT;
   const LS_KEY = 'clio.edit.' + PROJECT;
+  const META_KEY = 'clio.edit.meta.' + PROJECT;
   const UNLOCK_KEY = 'clio.edit.unlocked.' + PROJECT;
   /* Empreinte SHA-256 du code professeur (via clio-auth.js si chargé). */
   const CODE_SHA256 = 'b96fab1c10a9c5c79dea6046fcdb512962e9bcea3a47c67be84c1c9a273d3b4a';
   const LOCK_KEY = 'clio_edit_lock';
   const UNLOCK_MINUTES = 240;
+  const MAX_TEXTS = 400;
+  const MAX_VALUE = 2000;
+  const MAX_PAYLOAD = 262144;
 
   const undoStack = [];
   function pushUndo() {
@@ -32,8 +62,8 @@
   function undoLast() {
     const last = undoStack.pop();
     if (!last) { setStatus('Rien à annuler'); return; }
-    try { state.overrides = JSON.parse(last); } catch (e) { return; }
-    writeLocal();
+    try { state.overrides = cleanOverrides(JSON.parse(last)); } catch (e) { return; }
+    touch();
     apply();
     updateCount();
     schedulePublish();
@@ -42,19 +72,21 @@
 
   const state = {
     overrides: {},
+    updatedAt: 0,      /* horodatage de la version locale */
+    pending: false,    /* modifications pas encore confirmées par un serveur */
     unlocked: false,
     editMode: false,
     applying: false,
-    client: null,
-    connected: false,
+    clients: [],
     publishTimer: 0,
     applyTimer: 0,
+    retryTimer: 0,
     hint: null,
     popover: null,
     bar: null,
     startButton: null,
     status: 'Hors ligne',
-    hovered: null
+    editing: null
   };
 
   /* ---------------- utilitaires ---------------- */
@@ -64,27 +96,60 @@
     for (let i = 0; i < t.length; i += 1) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     return (h >>> 0).toString(16);
   }
-  /* Textes reçus ou relus : clés au format attendu, valeurs bornées. */
+  /* Textes reçus ou relus : clés au format attendu, valeurs bornées.
+     Les anciennes clés « empreinte-index » sont migrées en « empreinte ». */
   function cleanOverrides(v) {
     const out = {};
     if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
     let n = 0;
     for (const [k, val] of Object.entries(v)) {
-      if (n >= 400) break;
-      if (!/^[0-9a-f]{1,8}-\d{1,4}$/.test(k) || typeof val !== 'string') continue;
-      out[k] = val.slice(0, 2000);
-      n += 1;
+      if (n >= MAX_TEXTS) break;
+      const m = /^([0-9a-f]{1,8})(?:-\d{1,4})?$/.exec(k);
+      if (!m || typeof val !== 'string' || !val.trim()) continue;
+      if (!(m[1] in out)) n += 1;
+      out[m[1]] = val.slice(0, MAX_VALUE);
     }
     return out;
   }
+  /* Un message du serveur : format v2 {v,at,texts} ou ancien format
+     (objet de textes seul, sans horodatage : traité comme le plus ancien). */
+  function parsePayload(text) {
+    let data;
+    try { data = JSON.parse(text); } catch (e) { return null; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+    if (data.v === 2 && data.texts && typeof data.texts === 'object') {
+      let at = Number(data.at) || 0;
+      if (at > Date.now() + 5 * 60000) at = Date.now(); /* horloge fausse : borner */
+      return { at, texts: cleanOverrides(data.texts) };
+    }
+    return { at: 0, texts: cleanOverrides(data) };
+  }
   function readLocal() {
-    try { return cleanOverrides(JSON.parse(localStorage.getItem(LS_KEY) || '{}')); } catch (e) { return {}; }
+    let texts = {};
+    let at = 0;
+    let pending = false;
+    try {
+      const raw = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+      if (raw && raw.v === 2) { texts = cleanOverrides(raw.texts); at = Number(raw.at) || 0; }
+      else if (raw) texts = cleanOverrides(raw); /* ancien format */
+    } catch (e) {}
+    try {
+      const meta = JSON.parse(localStorage.getItem(META_KEY) || 'null');
+      if (meta) { pending = !!meta.pending; if (!at) at = Number(meta.at) || 0; }
+    } catch (e) {}
+    return { texts, at, pending };
   }
   function writeLocal() {
     try {
-      if (Object.keys(state.overrides).length) localStorage.setItem(LS_KEY, JSON.stringify(state.overrides));
-      else localStorage.removeItem(LS_KEY);
+      localStorage.setItem(LS_KEY, JSON.stringify({ v: 2, at: state.updatedAt, texts: state.overrides }));
+      localStorage.setItem(META_KEY, JSON.stringify({ at: state.updatedAt, pending: state.pending }));
     } catch (e) {}
+  }
+  /* Nouvelle version locale : horodatage, copie sur l'appareil, envoi à faire. */
+  function touch() {
+    state.updatedAt = Math.max(Date.now(), state.updatedAt + 1);
+    state.pending = true;
+    writeLocal();
   }
   function unlockValid() {
     if (window.ClioAuth) return ClioAuth.proofValid(UNLOCK_KEY, CODE_SHA256);
@@ -109,6 +174,34 @@
       return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('') === CODE_SHA256;
     } catch (e) { return false; }
   }
+  /* Blocage progressif, même sans clio-auth.js : 2 essais libres,
+     puis 5 s, 15 s, 30 s, 60 s, 120 s, 300 s. */
+  const LOCK_DELAYS = [0, 0, 5000, 15000, 30000, 60000, 120000, 300000];
+  function lockRead() {
+    try { return JSON.parse(localStorage.getItem(LOCK_KEY) || 'null') || { fails: 0, until: 0 }; }
+    catch (e) { return { fails: 0, until: 0 }; }
+  }
+  function lockRemaining() {
+    if (window.ClioAuth) return ClioAuth.lockRemaining(LOCK_KEY);
+    return Math.max(0, lockRead().until - Date.now());
+  }
+  function lockMessage(ms) {
+    if (window.ClioAuth) return ClioAuth.lockMessage(ms);
+    const s = Math.ceil(ms / 1000);
+    return 'Réessaie dans ' + (s >= 60 ? Math.ceil(s / 60) + ' min' : s + ' s') + '.';
+  }
+  function lockFail() {
+    if (window.ClioAuth) return ClioAuth.lockFail(LOCK_KEY);
+    const cur = lockRead();
+    const fails = (cur.fails || 0) + 1;
+    const delay = LOCK_DELAYS[Math.min(fails, LOCK_DELAYS.length - 1)];
+    try { localStorage.setItem(LOCK_KEY, JSON.stringify({ fails, until: Date.now() + delay })); } catch (e) {}
+    return delay;
+  }
+  function lockReset() {
+    if (window.ClioAuth) { ClioAuth.lockReset(LOCK_KEY); return; }
+    try { localStorage.removeItem(LOCK_KEY); } catch (e) {}
+  }
   function count() { return Object.keys(state.overrides).length; }
 
   /* ---------------- application des textes ---------------- */
@@ -117,9 +210,9 @@
   }
   function apply() {
     if (state.applying || !document.body) return;
+    if (!state.editMode && !count()) return; /* rien à appliquer, rien à marquer */
     state.applying = true;
     try {
-      const counts = Object.create(null);
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode())) {
@@ -128,13 +221,10 @@
         if (!el || isSkipped(el)) continue;
         const orig = node.__clioOrig != null ? node.__clioOrig : node.nodeValue;
         if (!orig || !orig.trim()) continue;
-        const base = hash(norm(orig));
-        const idx = counts[base] || 0;
-        counts[base] = idx + 1;
-        const key = base + '-' + idx;
+        const key = hash(norm(orig));
         node.__clioKey = key;
         node.__clioOrig = orig;
-        el.setAttribute('data-ce-text', '');
+        if (state.editMode) el.setAttribute('data-ce-text', '');
         const val = state.overrides[key];
         if (typeof val === 'string' && val.length) {
           const lead = (orig.match(/^\s*/) || [''])[0];
@@ -152,48 +242,108 @@
     }
     if (state.popover) updateCount();
   }
+  function scheduleApply() {
+    clearTimeout(state.applyTimer);
+    state.applyTimer = setTimeout(apply, 80);
+  }
 
-  /* ---------------- serveur de classe ---------------- */
+  /* ---------------- serveurs de classe ---------------- */
+  function connectedClients() {
+    return state.clients.filter((c) => c && c.connected);
+  }
   function connect() {
-    if (typeof mqtt === 'undefined') return;
-    const url = BROKERS[0];
-    try {
-      state.client = mqtt.connect(url, {
-        clientId: 'clio-edit-' + Math.random().toString(16).slice(2),
-        clean: true,
-        connectTimeout: 6000,
-        reconnectPeriod: 6000
+    if (typeof mqtt === 'undefined' || state.clients.length) return;
+    BROKERS.forEach((url) => {
+      let client;
+      try {
+        client = mqtt.connect(url, {
+          clientId: 'clio-edit-' + Math.random().toString(16).slice(2),
+          clean: true,
+          connectTimeout: 6000,
+          reconnectPeriod: 6000
+        });
+      } catch (e) { return; }
+      state.clients.push(client);
+      client.on('connect', () => {
+        client.subscribe(TOPIC, { qos: 1 });
+        refreshStatus();
+        /* Laisser le message retenu arriver et se fusionner avant d'envoyer. */
+        if (state.pending) setTimeout(publish, 900);
       });
-    } catch (e) { return; }
-    state.client.on('connect', () => {
-      state.connected = true;
-      state.client.subscribe(TOPIC, { qos: 1 });
-      setStatus('Connecté');
-      if (state.editMode && count()) schedulePublish();
+      client.on('close', refreshStatus);
+      client.on('error', () => {});
+      client.on('message', (topic, payload) => {
+        if (topic !== TOPIC || payload.length > MAX_PAYLOAD) return;
+        const remote = parsePayload(payload.toString());
+        if (remote) mergeRemote(remote);
+      });
     });
-    state.client.on('close', () => { state.connected = false; setStatus('Hors ligne'); });
-    state.client.on('error', () => {});
-    state.client.on('message', (topic, payload) => {
-      if (topic !== TOPIC) return;
-      if (payload.length > 262144) return;
-      let remote = {};
-      try { remote = cleanOverrides(JSON.parse(payload.toString())); } catch (e) { return; }
-      const local = readLocal();
-      state.overrides = Object.keys(local).length ? local : remote;
+  }
+  function mergeRemote(remote) {
+    if (remote.at === state.updatedAt
+      && JSON.stringify(remote.texts) === JSON.stringify(state.overrides)) return;
+    if (state.pending && state.updatedAt >= remote.at) {
+      /* Modifications locales non envoyées : jamais perdues. Si le serveur
+         a d'autres textes, on fusionne (le local gagne) et on renvoie. */
+      const merged = { ...remote.texts, ...state.overrides };
+      if (JSON.stringify(merged) !== JSON.stringify(state.overrides)) {
+        state.overrides = merged;
+        touch();
+        apply();
+        updateCount();
+      }
+      schedulePublish();
+      return;
+    }
+    if (remote.at > state.updatedAt || (!state.updatedAt && !count())) {
+      state.overrides = remote.texts;
+      state.updatedAt = remote.at;
+      state.pending = false;
+      writeLocal();
       apply();
       updateCount();
-    });
+      refreshStatus();
+    }
   }
-
   function schedulePublish() {
     clearTimeout(state.publishTimer);
-    state.publishTimer = setTimeout(publish, 700);
+    state.publishTimer = setTimeout(publish, 500);
   }
   function publish() {
-    if (!state.client || !state.connected) { setStatus('Hors ligne : gardé sur cet appareil'); return; }
-    state.client.publish(TOPIC, JSON.stringify(state.overrides), { qos: 1, retain: true }, (err) => {
-      setStatus(err ? 'Publication impossible' : 'Publié pour les élèves');
+    const clients = connectedClients();
+    if (!clients.length) { refreshStatus(); armRetry(); return; }
+    const payload = JSON.stringify({ v: 2, at: state.updatedAt, texts: state.overrides });
+    let acked = false;
+    clients.forEach((client) => {
+      try {
+        client.publish(TOPIC, payload, { qos: 1, retain: true }, (err) => {
+          if (err || acked) return;
+          acked = true;
+          if (state.pending) {
+            state.pending = false;
+            writeLocal();
+          }
+          refreshStatus();
+        });
+      } catch (e) {}
     });
+    /* Aucun accusé sous 8 s : on réessaiera, la copie locale est là. */
+    setTimeout(() => { if (state.pending) { refreshStatus(); armRetry(); } }, 8000);
+  }
+  function armRetry() {
+    clearTimeout(state.retryTimer);
+    state.retryTimer = setTimeout(() => { if (state.pending) publish(); }, 15000);
+  }
+  function refreshStatus() {
+    if (state.pending) {
+      setStatus(connectedClients().length
+        ? 'Envoi en cours…'
+        : 'Enregistré sur cet appareil, envoi dès que la connexion revient');
+    } else if (connectedClients().length) {
+      setStatus(count() ? 'Publié pour les élèves' : 'Connecté');
+    } else {
+      setStatus('Hors ligne');
+    }
   }
 
   /* ---------------- interface ---------------- */
@@ -233,9 +383,7 @@
   }
 
   const ICON = {
-    pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
-    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>',
-    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+    pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>'
   };
 
   function setStatus(text) {
@@ -248,6 +396,21 @@
     if (el) el.textContent = count() + ' texte' + (count() > 1 ? 's' : '') + ' modifié' + (count() > 1 ? 's' : '');
   }
 
+  async function requestUnlock() {
+    if (unlockValid()) { setUnlocked(); return; }
+    const remaining = lockRemaining();
+    if (remaining > 0) { window.alert(lockMessage(remaining)); return; }
+    const code = window.prompt('Code professeur');
+    if (code == null) return;
+    if (await checkCode(code)) {
+      lockReset();
+      setUnlocked();
+    } else {
+      const delay = lockFail();
+      window.alert('Code incorrect.' + (delay ? ' ' + lockMessage(delay) : ''));
+    }
+  }
+
   function showStartButton() {
     if (state.startButton) { state.startButton.hidden = false; return; }
     const btn = document.createElement('button');
@@ -256,22 +419,7 @@
     btn.title = 'Mode édition des textes';
     btn.setAttribute('data-clio-edit-ui', '');
     btn.innerHTML = ICON.pen;
-    btn.addEventListener('click', async () => {
-      if (unlockValid()) { setUnlocked(); return; }
-      if (window.ClioAuth) {
-        const remaining = ClioAuth.lockRemaining(LOCK_KEY);
-        if (remaining > 0) { window.alert(ClioAuth.lockMessage(remaining)); return; }
-      }
-      const code = window.prompt('Code professeur');
-      if (code == null) return;
-      if (await checkCode(code)) {
-        if (window.ClioAuth) ClioAuth.lockReset(LOCK_KEY);
-        setUnlocked();
-      } else {
-        const delay = window.ClioAuth ? ClioAuth.lockFail(LOCK_KEY) : 0;
-        window.alert('Code incorrect.' + (delay ? ' ' + ClioAuth.lockMessage(delay) : ''));
-      }
-    });
+    btn.addEventListener('click', requestUnlock);
     document.body.appendChild(btn);
     state.startButton = btn;
   }
@@ -287,7 +435,7 @@
       bar.innerHTML = '<div class="ce-bar-info">'
         + '<strong>Mode édition</strong>'
         + '<span class="ce-count">0 texte modifié</span>'
-        + '<span class="ce-status">' + state.status + '</span>'
+        + '<span class="ce-status"></span>'
         + '</div>'
         + '<div class="ce-bar-actions">'
         + '<button type="button" class="ce-primary" data-ce-publish>Publier pour les élèves</button>'
@@ -298,13 +446,13 @@
       document.body.appendChild(bar);
       state.bar = bar;
       bar.addEventListener('click', (e) => {
-        if (e.target.closest('[data-ce-publish]')) { publish(); return; }
+        if (e.target.closest('[data-ce-publish]')) { touch(); publish(); return; }
         if (e.target.closest('[data-ce-undo]')) { undoLast(); return; }
         if (e.target.closest('[data-ce-reset]')) {
           if (!window.confirm('Rétablir tous les textes d’origine de cette activité ?')) return;
           pushUndo();
           state.overrides = {};
-          writeLocal();
+          touch();
           apply();
           updateCount();
           publish();
@@ -316,13 +464,15 @@
           bar.remove();
           state.bar = null;
           closePopover();
+          hideHint();
           if (state.startButton) state.startButton.hidden = false;
+          apply(); /* les textes modifiés restent affichés hors édition */
         }
       });
     }
-    const local = readLocal();
-    if (Object.keys(local).length) { state.overrides = { ...state.overrides, ...local }; apply(); }
+    apply();
     updateCount();
+    refreshStatus();
     connect();
   }
 
@@ -366,7 +516,7 @@
     pop.className = 'ce-pop';
     pop.setAttribute('data-clio-edit-ui', '');
     pop.innerHTML = '<label>Modifier ce texte</label>'
-      + '<textarea></textarea>'
+      + '<textarea maxlength="' + MAX_VALUE + '"></textarea>'
       + '<div class="ce-pop-actions">'
       + (state.overrides[key] != null ? '<button type="button" class="ce-danger" data-ce-revert>Rétablir ce texte</button>' : '')
       + '<button type="button" data-ce-cancel>Annuler</button>'
@@ -384,24 +534,27 @@
     ta.select();
     const save = () => {
       pushUndo();
-      const val = ta.value.replace(/\s+/g, ' ').trim();
+      const val = ta.value.replace(/\s+/g, ' ').trim().slice(0, MAX_VALUE);
       const original = norm(node.__clioOrig || '');
       if (!val || val === original) delete state.overrides[key];
       else state.overrides[key] = val;
-      writeLocal();
+      touch(); /* copie sur l'appareil d'abord, envoi ensuite */
       apply();
       updateCount();
+      refreshStatus();
       schedulePublish();
       closePopover();
     };
     pop.querySelector('[data-ce-save]').addEventListener('click', save);
     pop.querySelector('[data-ce-cancel]').addEventListener('click', closePopover);
-    pop.querySelector('[data-ce-revert]')?.addEventListener('click', () => {
+    const revert = pop.querySelector('[data-ce-revert]');
+    if (revert) revert.addEventListener('click', () => {
       pushUndo();
       delete state.overrides[key];
-      writeLocal();
+      touch();
       apply();
       updateCount();
+      refreshStatus();
       schedulePublish();
       closePopover();
     });
@@ -411,7 +564,7 @@
     });
   }
 
-  /* ---------------- evenements ---------------- */
+  /* ---------------- événements ---------------- */
   function bind() {
     document.addEventListener('click', (e) => {
       if (!state.editMode) return;
@@ -433,26 +586,54 @@
     }, { passive: true });
     document.addEventListener('scroll', hideHint, { passive: true });
 
-    const mo = new MutationObserver(() => {
-      if (!state.editMode || state.applying) return;
-      clearTimeout(state.applyTimer);
-      state.applyTimer = setTimeout(apply, 80);
+    /* Réapplication permanente, édition ou non : tout écran régénéré
+       retrouve les textes modifiés. */
+    const mo = new MutationObserver((mutations) => {
+      if (state.applying) return;
+      if (!state.editMode && !count()) return;
+      const relevant = mutations.some((m) => {
+        const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+        return el && !(el.closest && el.closest('[data-clio-edit-ui]'));
+      });
+      if (relevant) scheduleApply();
     });
     mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+
+    window.addEventListener('online', () => { if (state.pending) publish(); });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.pending) publish();
+    });
+    window.addEventListener('beforeunload', (e) => {
+      if (state.pending && state.editMode) { e.preventDefault(); e.returnValue = ''; }
+    });
   }
 
-  /* ---------------- demarrage ---------------- */
+  /* ---------------- démarrage ---------------- */
   function init() {
     injectStyle();
-    apply();
-    bind();
-    const wantEdit = /(?:^|[?&])clioedit=1(?:&|$)/.test(location.search);
-    if (unlockValid()) setUnlocked();
-    else if (wantEdit) showStartButton();
     const local = readLocal();
-    if (Object.keys(local).length) { state.overrides = local; apply(); }
+    state.overrides = local.texts;
+    state.updatedAt = local.at;
+    state.pending = local.pending;
+    bind();
+    apply();
     connect();
+    if (state.pending) armRetry();
+    const wantEdit = /(?:^|[?&])(?:clioedit|edit)=1(?:&|$)/.test(location.search);
+    if (unlockValid() && wantEdit) setUnlocked();
+    else if (wantEdit) showStartButton();
   }
+
+  /* Point d'entrée unique pour les boutons « Modifier les textes »
+     intégrés aux activités : même mode partout. */
+  window.ClioEdit = {
+    open() {
+      if (state.editMode) return;
+      showStartButton();
+      requestUnlock();
+    },
+    isEditing() { return state.editMode; }
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

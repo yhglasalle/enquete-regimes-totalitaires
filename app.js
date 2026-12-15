@@ -38,7 +38,6 @@ let conclusionBound = false;
 let selectedSortItem = null;
 let suppressSortClick = false;
 let textOverrides = {};
-let editMode = false;
 /* Code professeur : seule son empreinte SHA-256 est dans le fichier. */
 const TEACHER_SHA256 = "b96fab1c10a9c5c79dea6046fcdb512962e9bcea3a47c67be84c1c9a273d3b4a";
 const TEACHER_KEY = "enquete-teacher";
@@ -139,7 +138,8 @@ function startEditFromClio() {
   editAfterLogin = false;
   if (!teacherMode) return;
   goToStep(0, false);
-  if (!editMode) setEditMode(true);
+  /* Systeme d'edition unifie Clio, le meme pour toutes les activites. */
+  if (window.ClioEdit) window.ClioEdit.open();
 }
 
 /* ---------- Textes modifiables par le professeur ---------- */
@@ -259,8 +259,8 @@ function removeSortExtra(id) {
 function renderSortExtraEditor() {
   const mount = $("#sortExtraEditor");
   if (!mount) return;
-  mount.hidden = !editMode;
-  if (!editMode) { mount.innerHTML = ""; return; }
+  mount.hidden = !teacherMode;
+  if (!teacherMode) { mount.innerHTML = ""; return; }
   mount.innerHTML = `<div class="sort-extra-form">
       <input id="sortExtraText" type="text" maxlength="160" placeholder="Texte de la nouvelle tuile…" aria-label="Texte de la nouvelle tuile">
       <select id="sortExtraColumn" aria-label="Bonne colonne">${SORT_COLUMNS.filter((c) => c.id !== "nuance").map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("")}</select>
@@ -272,30 +272,13 @@ function renderSortExtraEditor() {
   mount.querySelectorAll("[data-sort-extra-del]").forEach((b) => b.addEventListener("click", () => removeSortExtra(b.dataset.sortExtraDel)));
 }
 
-function saveTextEdit(key, value) {
-  if (!teacherMode || !isEditableText(key)) return;
-  const target = textTarget(key);
-  if (!target) return;
-  try {
-    setTextPath(target, target.rest, value);
-  } catch (_) {}
-  textOverrides[key] = value;
-  if (window.EnqueteTexts) window.EnqueteTexts.save({ ...textOverrides });
-}
-
+/* L'edition des textes passe par le systeme unifie Clio (clio-edit.js),
+   le meme pour toutes les activites. Les anciens textes modifies par
+   l'ancien mode natif restent charges et appliques (applyTextOverrides). */
 function setEditMode(next) {
-  if (next && !teacherMode) { openTeacherDialog(); return; }
-  editMode = Boolean(next);
-  document.body.classList.toggle("is-edit-mode", editMode);
-  const button = $("#editContentButton");
-  if (button) button.textContent = editMode ? "Terminer l’édition" : "Modifier les textes";
-  const banner = $("#editBanner");
-  if (banner) banner.hidden = !editMode;
-  if (typeof renderSort === "function") renderSort();
-  if (!editMode) {
-    $('[data-edit][contenteditable]').forEach((el) => el.removeAttribute("contenteditable"));
-  }
-  toast(editMode ? "Clique sur un texte pour le changer." : "Textes enregistrés.");
+  if (!next) return;
+  if (!teacherMode) { openTeacherDialog(); return; }
+  if (window.ClioEdit) window.ClioEdit.open();
 }
 let currentDossierId = null;
 let toastTimer = null;
@@ -531,25 +514,6 @@ function exportStatus() {
     missing,
     warnings
   };
-}
-
-function handleEditClick(event) {
-  if (!editMode) return;
-  const el = event.target.closest("[data-edit]");
-  if (!el) return;
-  event.preventDefault();
-  event.stopPropagation();
-  el.setAttribute("contenteditable", "plaintext-only");
-  el.focus();
-}
-
-function handleEditBlur(event) {
-  const el = event.target.closest("[data-edit][contenteditable]");
-  if (!el) return;
-  const value = el.innerText.replace(/\s+/g, " ").trim();
-  el.removeAttribute("contenteditable");
-  if (!value) return;
-  saveTextEdit(el.dataset.edit, value);
 }
 
 function isTyping() {
@@ -1019,7 +983,7 @@ function renderSort() {
         .map(
           (item) => `<div class="sort-item ${selectedSortItem === item.id ? "is-selected" : ""}" data-sort-id="${esc(item.id)}">
             <button type="button" class="sort-item-main" data-sort-id="${esc(item.id)}" data-edit="sort.${esc(item.id)}.text">${esc(item.text)}</button>
-            ${item.extra && editMode ? `<button type="button" class="sort-extra-del" data-sort-item-del="${esc(item.id)}" aria-label="Supprimer cette tuile">×</button>` : ""}
+            ${item.extra && teacherMode ? `<button type="button" class="sort-extra-del" data-sort-item-del="${esc(item.id)}" aria-label="Supprimer cette tuile">×</button>` : ""}
           </div>`
         )
         .join("")
@@ -2295,11 +2259,7 @@ function bindStatic() {
   }
 
   const editButton = $("#editContentButton");
-  if (editButton) editButton.addEventListener("click", () => setEditMode(!editMode));
-  const editDone = $("#editDoneButton");
-  if (editDone) editDone.addEventListener("click", () => setEditMode(false));
-  document.addEventListener("click", handleEditClick, true);
-  document.addEventListener("focusout", handleEditBlur);
+  if (editButton) editButton.addEventListener("click", () => setEditMode(true));
   $("#newActivity").addEventListener("click", () => resetActivity(true));
   const previewButton = $("#previewButton");
   if (previewButton) previewButton.addEventListener("click", openPreview);
@@ -2370,6 +2330,13 @@ async function init() {
       loadSortExtras();
       applyTextOverrides();
       resolve();
+    });
+    /* Version plus recente arrivee apres le chargement : on l'applique. */
+    window.addEventListener("enquete-texts-updated", (event) => {
+      textOverrides = (event.detail && event.detail.texts) || textOverrides;
+      loadSortExtras();
+      applyTextOverrides();
+      if (state) renderAll();
     });
   });
 

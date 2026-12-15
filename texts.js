@@ -11,7 +11,8 @@ window.EnqueteTexts = (() => {
     "wss://test.mosquitto.org:8081/mqtt"
   ];
   const TOPIC = "enquete-regimes/texts/v1";
-  const TIMEOUT = 1500;
+  const TIMEOUT = 4000;
+  const LS_KEY = "enquete-regimes.texts.local";
 
   let clients = [];
   let connected = false;
@@ -39,6 +40,17 @@ window.EnqueteTexts = (() => {
     if (typeof value.__sort_extra === "string") out.__sort_extra = value.__sort_extra.slice(0, 65536);
     if (typeof value.__at === "string") out.__at = value.__at.slice(0, 40);
     return out;
+  }
+
+  function readLocal() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(LS_KEY) || "null");
+      if (raw && raw.texts) return { at: String(raw.at || ""), texts: clean(raw.texts) };
+    } catch (_) {}
+    return null;
+  }
+  function writeLocal(at, texts) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify({ at, texts })); } catch (_) {}
   }
 
   function finish(value) {
@@ -93,9 +105,24 @@ window.EnqueteTexts = (() => {
           const data = JSON.parse(payload.toString());
           const at = String((data && data.__at) || "");
           if (!pending || at >= pendingAt) { pending = data; pendingAt = at; }
+          if (loaded) {
+            /* Arrivee tardive : si plus recente que la version affichee,
+               on la garde, on la sauvegarde et on previent l'application. */
+            const local = readLocal();
+            if (!local || at > local.at) {
+              overrides = clean(pending);
+              writeLocal(at, overrides);
+              window.dispatchEvent(new CustomEvent("enquete-texts-updated", { detail: { texts: overrides } }));
+            }
+            return;
+          }
           if (timer) { clearTimeout(timer); timer = null; }
           clearTimeout(settleTimer);
-          settleTimer = setTimeout(() => finish(pending), 600);
+          settleTimer = setTimeout(() => {
+            const local = readLocal();
+            if (local && local.at > pendingAt) finish(local.texts);
+            else { writeLocal(pendingAt, clean(pending)); finish(pending); }
+          }, 600);
         } catch (_) {}
       });
       c.on("connect", () => {
@@ -120,17 +147,25 @@ window.EnqueteTexts = (() => {
       return;
     }
     loadWaiters.push(cb);
-    if (!timer) timer = setTimeout(() => finish({}), TIMEOUT);
+    if (!timer) timer = setTimeout(() => {
+      const local = readLocal();
+      finish(local ? local.texts : {});
+    }, TIMEOUT);
     connect((ok) => {
-      if (!ok) finish({});
+      if (!ok) {
+        const local = readLocal();
+        finish(local ? local.texts : {});
+      }
     });
   }
 
   function save(next) {
     overrides = clean(next);
+    const at = String(Date.now());
+    writeLocal(at, overrides); /* copie sur l'appareil d'abord */
     connect((ok) => {
       if (!ok) return;
-      const payload = JSON.stringify({ ...overrides, __at: String(Date.now()) });
+      const payload = JSON.stringify({ ...overrides, __at: at });
       clients.forEach((c) => {
         try { if (c.connected) c.publish(TOPIC, payload, { qos: 1, retain: true }); } catch (_) {}
       });
