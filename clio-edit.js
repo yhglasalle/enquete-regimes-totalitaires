@@ -696,9 +696,11 @@
     const members = id.solo ? [id.a] : id.trinome ? [id.a, id.b, id.c] : [id.a, id.b];
     try {
       sessionStorage.setItem('clio.suivi.nom.' + PROJECT, members.map(full).join(' & '));
+      if (id.classe) sessionStorage.setItem('clio.suivi.classe.' + PROJECT, id.classe);
     } catch (e) {}
     if (PROJECT === 'proj_regimes') {
       document.dispatchEvent(new CustomEvent('clio-identity', { detail: members }));
+      if (id.classe) fillField(document.querySelector('#className'), id.classe);
       document.querySelectorAll('[data-member-field="firstName"]').forEach((el, i) => { if (members[i]) fillField(el, members[i].first); });
       document.querySelectorAll('[data-member-field="lastName"]').forEach((el, i) => { if (members[i]) fillField(el, members[i].last); });
     } else if (PROJECT === 'proj_grece') {
@@ -722,9 +724,11 @@
       const lasts = Array.from(document.querySelectorAll('[data-member-field="lastName"]')).map((el) => el.value.trim());
       const filled = firsts.map((first, i) => ({ first, last: lasts[i] || '' })).filter((m) => m.first && m.last);
       if (filled.length && filled.length === firsts.length) {
+        const classEl = document.querySelector('#className');
         return {
           a: filled[0], b: filled[1] || { first: '', last: '' }, c: filled[2] || { first: '', last: '' },
-          solo: filled.length === 1, trinome: filled.length === 3
+          solo: filled.length === 1, trinome: filled.length === 3,
+          classe: classEl ? classEl.value.trim() : ''
         };
       }
     }
@@ -758,7 +762,8 @@
         + '<div style="font-size:11px;letter-spacing:.16em;font-weight:700;color:' + t.accent + ';margin-bottom:8px">' + t.kicker + '</div>'
         + '<div style="font-family:' + t.title + ';font-size:26px;font-weight:700;margin-bottom:6px">Qui êtes-vous ?</div>'
         + '<div style="font-size:14px;color:' + t.mute + ';margin-bottom:16px">Pour commencer l’activité, écrivez le <strong>prénom et le nom</strong> de chaque élève du groupe.</div>'
-        + '<div style="display:flex;gap:8px;margin-bottom:18px" role="group" aria-label="Nombre d’élèves">'
+        + field('clio-id-classe', 'Classe', 'Ex. : 3e B', known && known.classe)
+        + '<div style="display:flex;gap:8px;margin:4px 0 18px" role="group" aria-label="Nombre d’élèves">'
         + modeBtn(1, '1 · Je travaille seul') + modeBtn(2, '2 · Binôme') + modeBtn(3, '3 · Trinôme')
         + '</div>'
         + '<div style="font-weight:700;margin-bottom:6px">Élève 1</div>'
@@ -797,13 +802,16 @@
           b: { first: val('clio-id-b-first'), last: val('clio-id-b-last') },
           c: { first: val('clio-id-c-first'), last: val('clio-id-c-last') },
           solo: mode === 1,
-          trinome: mode === 3
+          trinome: mode === 3,
+          classe: val('clio-id-classe')
         };
-        const missing = !id.a.first || !id.a.last
+        const missing = !id.classe || !id.a.first || !id.a.last
           || (mode >= 2 && (!id.b.first || !id.b.last))
           || (mode === 3 && (!id.c.first || !id.c.last));
         if (missing) {
-          box.querySelector('[data-err]').textContent = 'Il manque un prénom ou un nom : chaque élève du groupe doit être identifié.';
+          box.querySelector('[data-err]').textContent = !id.classe
+            ? 'Il manque la classe.'
+            : 'Il manque un prénom ou un nom : chaque élève du groupe doit être identifié.';
           return;
         }
         try { localStorage.setItem(ID_KEY, JSON.stringify(id)); } catch (e2) {}
