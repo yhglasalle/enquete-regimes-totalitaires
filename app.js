@@ -353,12 +353,12 @@ function normalizeState(raw) {
   merged.exportedAt = S(raw.exportedAt, 40) || null;
   if (raw.group && Array.isArray(raw.group.members)) {
     const members = raw.group.members
-      .slice(0, 2)
+      .slice(0, 3)
       .map((member) => ({
         firstName: S(member && member.firstName, 60),
         lastName: S(member && member.lastName, 60)
       }));
-    while (members.length < 2) members.push(emptyMember());
+    if (!members.length) members.push(emptyMember(), emptyMember());
     merged.group = { className: S(raw.group.className, 60), members };
   } else {
     const legacy = merged.studentName.trim();
@@ -421,7 +421,7 @@ function identityComplete() {
   const members = group.members || [];
   return (
     String(group.className || "").trim().length > 0 &&
-    members.length === 2 &&
+    members.length >= 1 && members.length <= 3 &&
     members.every((member) => member.firstName.trim() && member.lastName.trim())
   );
 }
@@ -608,7 +608,7 @@ function renderMemberList() {
           <input type="text" data-member-index="${index}" data-member-field="lastName" value="${esc(member.lastName)}" maxlength="30" placeholder="Nom" autocomplete="off" />
         </label>
         ${
-          members.length > 3
+          members.length > 1
             ? `<button type="button" class="member-remove" data-remove-member="${index}" aria-label="Retirer l'élève ${index + 1}">×</button>`
             : ""
         }
@@ -626,8 +626,9 @@ function renderIdentitySummary() {
   const complete = identityComplete();
   if (summary) summary.textContent = groupSummary();
   if (warning) warning.hidden = complete;
-  if (hint) hint.textContent = "Binôme · 2 élèves";
-  if (add) add.disabled = true;
+  const n = state.group.members.length;
+  if (hint) hint.textContent = n === 1 ? "Solo · 1 élève" : n === 3 ? "Trinôme · 3 élèves" : "Binôme · 2 élèves";
+  if (add) add.disabled = n >= 3;
   if (panel) panel.classList.toggle("is-incomplete", !complete);
   const classInput = $("#className");
   if (classInput && document.activeElement !== classInput) classInput.value = state.group.className || "";
@@ -639,6 +640,18 @@ function renderIdentity() {
 }
 
 function bindIdentity() {
+  document.addEventListener("clio-identity", (event) => {
+    const list = Array.isArray(event.detail) ? event.detail.slice(0, 3) : [];
+    if (!list.length) return;
+    state.group.members = list.map((m) => ({
+      firstName: String(m.first || "").slice(0, 60),
+      lastName: String(m.last || "").slice(0, 60)
+    }));
+    renderIdentity();
+    updateChecklist();
+    renderExportGate();
+    scheduleSave();
+  });
   const classInput = $("#className");
   if (classInput) {
     classInput.addEventListener("input", () => {
@@ -666,7 +679,7 @@ function bindIdentity() {
       const remove = event.target.closest("[data-remove-member]");
       if (!remove) return;
       const index = Number(remove.dataset.removeMember);
-      if (state.group.members.length <= 3) return;
+      if (state.group.members.length <= 1) return;
       state.group.members.splice(index, 1);
       renderIdentity();
       updateChecklist();
@@ -678,7 +691,7 @@ function bindIdentity() {
   const add = $("#addMember");
   if (add) {
     add.addEventListener("click", () => {
-      if (state.group.members.length >= 6) return;
+      if (state.group.members.length >= 3) return;
       state.group.members.push(emptyMember());
       renderIdentity();
       const last = $("#memberList").lastElementChild;
@@ -1302,7 +1315,7 @@ function checklistItems() {
     {
       id: "identity",
       ok: identityComplete(),
-      label: "L'identité du binôme est complète (classe + 2 noms).",
+      label: "L'identité du groupe est complète (classe + nom et prénom de chaque élève).",
       tip: "Ouvre « Identité du groupe » en haut à droite."
     },
     {

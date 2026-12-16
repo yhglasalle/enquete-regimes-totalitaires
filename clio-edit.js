@@ -680,7 +680,8 @@
   function readIdentity() {
     try {
       const v = JSON.parse(localStorage.getItem(ID_KEY) || 'null');
-      if (v && v.a && v.a.first && v.a.last && v.b && v.b.first && v.b.last) return v;
+      const ok = (m) => m && m.first && m.last;
+      if (v && ok(v.a) && (v.solo || ok(v.b)) && (!v.trinome || ok(v.c))) return v;
     } catch (e) {}
     return null;
   }
@@ -692,19 +693,21 @@
   }
   function applyIdentity(id) {
     const full = (m) => (m.first + ' ' + m.last).trim();
+    const members = id.solo ? [id.a] : id.trinome ? [id.a, id.b, id.c] : [id.a, id.b];
     try {
-      sessionStorage.setItem('clio.suivi.nom.' + PROJECT, full(id.a) + ' & ' + full(id.b));
+      sessionStorage.setItem('clio.suivi.nom.' + PROJECT, members.map(full).join(' & '));
     } catch (e) {}
     if (PROJECT === 'proj_regimes') {
-      document.querySelectorAll('[data-member-field="firstName"]').forEach((el, i) => fillField(el, i === 0 ? id.a.first : id.b.first));
-      document.querySelectorAll('[data-member-field="lastName"]').forEach((el, i) => fillField(el, i === 0 ? id.a.last : id.b.last));
+      document.dispatchEvent(new CustomEvent('clio-identity', { detail: members }));
+      document.querySelectorAll('[data-member-field="firstName"]').forEach((el, i) => { if (members[i]) fillField(el, members[i].first); });
+      document.querySelectorAll('[data-member-field="lastName"]').forEach((el, i) => { if (members[i]) fillField(el, members[i].last); });
     } else if (PROJECT === 'proj_grece') {
       fillField(document.querySelector('#name1'), full(id.a));
-      fillField(document.querySelector('#name2'), full(id.b));
+      fillField(document.querySelector('#name2'), id.solo ? '' : members.slice(1).map(full).join(' & '));
     } else if (PROJECT === 'proj_egypte') {
-      document.querySelectorAll('input[placeholder="Prénom"]').forEach((el, i) => fillField(el, i === 0 ? full(id.a) : full(id.b)));
+      document.querySelectorAll('input[placeholder="Prénom"]').forEach((el, i) => fillField(el, members[i] ? full(members[i]) : ''));
     } else if (PROJECT === 'proj_littoraux') {
-      document.querySelectorAll('[data-answer="eleve-nom"]').forEach((el) => fillField(el, full(id.a) + ' & ' + full(id.b)));
+      document.querySelectorAll('[data-answer="eleve-nom"]').forEach((el) => fillField(el, members.map(full).join(' & ')));
     }
     /* La demande de prenom du suivi devient inutile. */
     document.querySelectorAll('[data-clio-suivi] form').forEach((form) => {
@@ -717,8 +720,12 @@
     if (PROJECT === 'proj_regimes') {
       const firsts = Array.from(document.querySelectorAll('[data-member-field="firstName"]')).map((el) => el.value.trim());
       const lasts = Array.from(document.querySelectorAll('[data-member-field="lastName"]')).map((el) => el.value.trim());
-      if (firsts.length >= 2 && lasts.length >= 2 && firsts[0] && firsts[1] && lasts[0] && lasts[1]) {
-        return { a: { first: firsts[0], last: lasts[0] }, b: { first: firsts[1], last: lasts[1] } };
+      const filled = firsts.map((first, i) => ({ first, last: lasts[i] || '' })).filter((m) => m.first && m.last);
+      if (filled.length && filled.length === firsts.length) {
+        return {
+          a: filled[0], b: filled[1] || { first: '', last: '' }, c: filled[2] || { first: '', last: '' },
+          solo: filled.length === 1, trinome: filled.length === 3
+        };
       }
     }
     return null;
@@ -741,26 +748,45 @@
         + '<input id="' + id + '" required maxlength="40" autocomplete="off" placeholder="' + ph + '" style="display:block;width:100%;box-sizing:border-box;font-size:17px;padding:11px;border:1px solid #cbd5e1;border-radius:10px;margin-top:4px"></label>';
       box.innerHTML = '<form style="background:#fff;color:#0f172a;border-radius:18px;padding:26px;max-width:430px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.35)">'
         + '<div style="font-size:22px;font-weight:800;margin-bottom:6px">Qui êtes-vous ?</div>'
-        + '<div style="font-size:14px;color:#475569;margin-bottom:16px">Pour commencer l’activité, écrivez le <strong>prénom et le nom</strong> des deux élèves du binôme.</div>'
+        + '<div style="font-size:14px;color:#475569;margin-bottom:14px">Pour commencer l’activité, écrivez le <strong>prénom et le nom</strong> de chaque élève du groupe.</div>'
+        + '<label style="display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="clio-id-solo" style="width:20px;height:20px">Je travaille seul</label>'
+        + '<label style="display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600;margin-bottom:14px;cursor:pointer"><input type="checkbox" id="clio-id-trinome" style="width:20px;height:20px">Je travaille en trinôme</label>'
         + '<div style="font-weight:700;margin-bottom:6px">Élève 1</div>'
         + field('clio-id-a-first', 'Prénom', 'Prénom')
         + field('clio-id-a-last', 'Nom', 'Nom')
-        + '<div style="font-weight:700;margin:8px 0 6px">Élève 2</div>'
+        + '<div id="clio-id-b-block"><div style="font-weight:700;margin:8px 0 6px">Élève 2</div>'
         + field('clio-id-b-first', 'Prénom', 'Prénom')
-        + field('clio-id-b-last', 'Nom', 'Nom')
+        + field('clio-id-b-last', 'Nom', 'Nom') + '</div>'
+        + '<div id="clio-id-c-block" hidden><div style="font-weight:700;margin:8px 0 6px">Élève 3</div>'
+        + field('clio-id-c-first', 'Prénom', 'Prénom')
+        + field('clio-id-c-last', 'Nom', 'Nom') + '</div>'
         + '<div data-err style="color:#b42318;font-size:14px;min-height:18px;margin:4px 0 8px"></div>'
         + '<button style="width:100%;font-size:17px;font-weight:700;padding:13px;border:0;border-radius:11px;background:#1E4A41;color:#fff;cursor:pointer">Commencer l’activité</button></form>';
       document.body.appendChild(box);
       const val = (id) => box.querySelector('#' + id).value.trim().replace(/\s+/g, ' ');
+      const soloBox = box.querySelector('#clio-id-solo');
+      const triBox = box.querySelector('#clio-id-trinome');
+      const syncMode = () => {
+        box.querySelector('#clio-id-b-block').hidden = soloBox.checked;
+        box.querySelector('#clio-id-c-block').hidden = !triBox.checked;
+      };
+      soloBox.addEventListener('change', () => { if (soloBox.checked) triBox.checked = false; syncMode(); });
+      triBox.addEventListener('change', () => { if (triBox.checked) soloBox.checked = false; syncMode(); });
       setTimeout(() => { const f = box.querySelector('#clio-id-a-first'); if (f) f.focus(); }, 60);
       box.querySelector('form').addEventListener('submit', (e) => {
         e.preventDefault();
         const id = {
           a: { first: val('clio-id-a-first'), last: val('clio-id-a-last') },
-          b: { first: val('clio-id-b-first'), last: val('clio-id-b-last') }
+          b: { first: val('clio-id-b-first'), last: val('clio-id-b-last') },
+          c: { first: val('clio-id-c-first'), last: val('clio-id-c-last') },
+          solo: soloBox.checked,
+          trinome: triBox.checked
         };
-        if (!id.a.first || !id.a.last || !id.b.first || !id.b.last) {
-          box.querySelector('[data-err]').textContent = 'Il manque un prénom ou un nom : les deux élèves doivent être identifiés.';
+        const missing = !id.a.first || !id.a.last
+          || (!id.solo && (!id.b.first || !id.b.last))
+          || (id.trinome && (!id.c.first || !id.c.last));
+        if (missing) {
+          box.querySelector('[data-err]').textContent = 'Il manque un prénom ou un nom : chaque élève du groupe doit être identifié.';
           return;
         }
         try { localStorage.setItem(ID_KEY, JSON.stringify(id)); } catch (e2) {}
