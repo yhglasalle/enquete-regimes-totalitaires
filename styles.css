@@ -1711,3 +1711,23 @@ body.control-mode #mapOutline .outline-mini { display: none !important; }
   .step-map .map-inspector { max-height: none; min-height: 0; }
   .step-map .map-viewport { height: calc(100dvh - 270px); min-height: 460px; }
 }
+
+/* Carte mentale : toute la largeur, sans bouton d'agrandissement,
+   sans zone blanche sur le côté. Le panneau du nœud sélectionné
+   s'affiche en surimpression à droite du canevas. */
+.step-map { padding: 0 8px; }
+.step-map .map-layout { display: block; position: relative; }
+.step-map .map-viewport { height: calc(100dvh - 225px); min-height: 500px; width: 100%; }
+.step-map .map-inspector {
+  position: absolute; top: 10px; right: 10px; z-index: 30;
+  width: min(320px, calc(100vw - 36px));
+  max-height: calc(100dvh - 245px); min-height: 0;
+  display: none;
+  box-shadow: 0 14px 40px rgba(60, 42, 24, 0.25);
+}
+.step-map .map-inspector.is-open { display: block; }
+.map-zoom-controls { display: none !important; }
+@media (max-width: 1020px) {
+  .step-map .map-viewport { height: calc(100dvh - 240px); min-height: 460px; }
+  .step-map .map-inspector { max-height: calc(100dvh - 260px); }
+}

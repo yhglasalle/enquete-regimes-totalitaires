@@ -671,6 +671,110 @@
     } catch (e) {}
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { init(); loadSuivi(); });
-  else { init(); loadSuivi(); }
+
+  /* Identite obligatoire des le debut, sur toutes les activites :
+     nom et prenom des deux eleves du binome, sinon pas d'acces.
+     L'identite est recopiee dans les champs de l'activite et gardee
+     sur l'appareil pour ne pas la redemander a chaque ouverture. */
+  const ID_KEY = 'clio.identity.' + PROJECT;
+  function readIdentity() {
+    try {
+      const v = JSON.parse(localStorage.getItem(ID_KEY) || 'null');
+      if (v && v.a && v.a.first && v.a.last && v.b && v.b.first && v.b.last) return v;
+    } catch (e) {}
+    return null;
+  }
+  function fillField(el, value) {
+    if (!el || !value) return;
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function applyIdentity(id) {
+    const full = (m) => (m.first + ' ' + m.last).trim();
+    try {
+      sessionStorage.setItem('clio.suivi.nom.' + PROJECT, full(id.a) + ' & ' + full(id.b));
+    } catch (e) {}
+    if (PROJECT === 'proj_regimes') {
+      document.querySelectorAll('[data-member-field="firstName"]').forEach((el, i) => fillField(el, i === 0 ? id.a.first : id.b.first));
+      document.querySelectorAll('[data-member-field="lastName"]').forEach((el, i) => fillField(el, i === 0 ? id.a.last : id.b.last));
+    } else if (PROJECT === 'proj_grece') {
+      fillField(document.querySelector('#name1'), full(id.a));
+      fillField(document.querySelector('#name2'), full(id.b));
+    } else if (PROJECT === 'proj_egypte') {
+      document.querySelectorAll('input[placeholder="Prénom"]').forEach((el, i) => fillField(el, i === 0 ? full(id.a) : full(id.b)));
+    } else if (PROJECT === 'proj_littoraux') {
+      document.querySelectorAll('[data-answer="eleve-nom"]').forEach((el) => fillField(el, full(id.a) + ' & ' + full(id.b)));
+    }
+    /* La demande de prenom du suivi devient inutile. */
+    document.querySelectorAll('[data-clio-suivi] form').forEach((form) => {
+      const box = form.closest('[data-clio-suivi]');
+      if (box) box.remove();
+    });
+  }
+  function identityFromActivity() {
+    /* Activite deja commencee avec une identite complete : pas de blocage. */
+    if (PROJECT === 'proj_regimes') {
+      const firsts = Array.from(document.querySelectorAll('[data-member-field="firstName"]')).map((el) => el.value.trim());
+      const lasts = Array.from(document.querySelectorAll('[data-member-field="lastName"]')).map((el) => el.value.trim());
+      if (firsts.length >= 2 && lasts.length >= 2 && firsts[0] && firsts[1] && lasts[0] && lasts[1]) {
+        return { a: { first: firsts[0], last: lasts[0] }, b: { first: firsts[1], last: lasts[1] } };
+      }
+    }
+    return null;
+  }
+  function identityGate() {
+    try {
+      if (window.top !== window.self) return;
+      if (/(?:^|[?&])(?:clioedit|edit|prof)=1(?:&|$)/.test(location.search)) return;
+      if (unlockValid()) return;
+      const known = readIdentity() || identityFromActivity();
+      if (known) {
+        try { localStorage.setItem(ID_KEY, JSON.stringify(known)); } catch (e) {}
+        applyIdentity(known);
+        return;
+      }
+      const box = document.createElement('div');
+      box.setAttribute('data-clio-identity', '');
+      box.style.cssText = 'position:fixed;inset:0;z-index:2147483500;background:rgba(15,43,38,.72);display:flex;align-items:center;justify-content:center;padding:18px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:auto';
+      const field = (id, label, ph) => '<label style="display:block;font-size:13px;font-weight:600;color:#475569;margin-bottom:10px">' + label
+        + '<input id="' + id + '" required maxlength="40" autocomplete="off" placeholder="' + ph + '" style="display:block;width:100%;box-sizing:border-box;font-size:17px;padding:11px;border:1px solid #cbd5e1;border-radius:10px;margin-top:4px"></label>';
+      box.innerHTML = '<form style="background:#fff;color:#0f172a;border-radius:18px;padding:26px;max-width:430px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.35)">'
+        + '<div style="font-size:22px;font-weight:800;margin-bottom:6px">Qui êtes-vous ?</div>'
+        + '<div style="font-size:14px;color:#475569;margin-bottom:16px">Pour commencer l’activité, écrivez le <strong>prénom et le nom</strong> des deux élèves du binôme.</div>'
+        + '<div style="font-weight:700;margin-bottom:6px">Élève 1</div>'
+        + field('clio-id-a-first', 'Prénom', 'Prénom')
+        + field('clio-id-a-last', 'Nom', 'Nom')
+        + '<div style="font-weight:700;margin:8px 0 6px">Élève 2</div>'
+        + field('clio-id-b-first', 'Prénom', 'Prénom')
+        + field('clio-id-b-last', 'Nom', 'Nom')
+        + '<div data-err style="color:#b42318;font-size:14px;min-height:18px;margin:4px 0 8px"></div>'
+        + '<button style="width:100%;font-size:17px;font-weight:700;padding:13px;border:0;border-radius:11px;background:#1E4A41;color:#fff;cursor:pointer">Commencer l’activité</button></form>';
+      document.body.appendChild(box);
+      const val = (id) => box.querySelector('#' + id).value.trim().replace(/\s+/g, ' ');
+      setTimeout(() => { const f = box.querySelector('#clio-id-a-first'); if (f) f.focus(); }, 60);
+      box.querySelector('form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = {
+          a: { first: val('clio-id-a-first'), last: val('clio-id-a-last') },
+          b: { first: val('clio-id-b-first'), last: val('clio-id-b-last') }
+        };
+        if (!id.a.first || !id.a.last || !id.b.first || !id.b.last) {
+          box.querySelector('[data-err]').textContent = 'Il manque un prénom ou un nom : les deux élèves doivent être identifiés.';
+          return;
+        }
+        try { localStorage.setItem(ID_KEY, JSON.stringify(id)); } catch (e2) {}
+        applyIdentity(id);
+        box.remove();
+      });
+    } catch (e) {}
+  }
+
+  function bootAll() {
+    init();
+    /* Laisser l'activite restaurer son etat, puis identite, puis suivi. */
+    setTimeout(() => { identityGate(); loadSuivi(); }, 700);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootAll);
+  else bootAll();
 })();

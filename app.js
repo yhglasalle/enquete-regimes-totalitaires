@@ -1538,23 +1538,6 @@ function bindMapToolbar() {
     $("#mapUndo").addEventListener("click", () => undo());
     $("#mapRedo").addEventListener("click", () => redo());
   }
-  $("#mapZoomIn").addEventListener("click", () => zoomIn());
-  $("#mapZoomOut").addEventListener("click", () => zoomOut());
-  $("#mapZoomInFloat").addEventListener("click", () => zoomIn());
-  $("#mapZoomOutFloat").addEventListener("click", () => zoomOut());
-  $("#mapFitFloat").addEventListener("click", () => fitView());
-  const toggleMapFullscreen = () => {
-    const stage = $(".map-stage");
-    if (!stage) return;
-    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
-    if (stage.classList.contains("is-full")) { stage.classList.remove("is-full"); fitView(); return; }
-    if (stage.requestFullscreen) {
-      stage.requestFullscreen().then(() => fitView()).catch(() => { stage.classList.add("is-full"); fitView(); });
-    } else { stage.classList.add("is-full"); fitView(); }
-  };
-  $("#mapFullscreen").addEventListener("click", toggleMapFullscreen);
-  $("#mapFullscreenFloat").addEventListener("click", toggleMapFullscreen);
-  document.addEventListener("fullscreenchange", () => fitView());
   $("#mapFit").addEventListener("click", () => fitView());
 
   $("#mapFromSort").addEventListener("click", () => buildFromSort(state.sort, SORT_ITEMS));

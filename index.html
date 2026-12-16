@@ -177,7 +177,7 @@
       <div class="step-head compact">
         <p class="kicker">Étape 5 · Construire la carte mentale</p>
         <h2 id="step4-title" tabindex="-1">Ton canevas</h2>
-        <p class="lead">Déplace les nœuds, relie-les, ajoute des notes et des sources. Glisse le fond pour déplacer le canevas ; utilise les boutons + / − pour zoomer.</p>
+        <p class="lead">Déplace les nœuds, relie-les, ajoute des notes et des sources. Glisse le fond pour déplacer le canevas ; pince avec deux doigts pour zoomer.</p>
       </div>
 
       <div class="map-toolbar" role="toolbar" aria-label="Outils de la carte">
@@ -187,10 +187,7 @@
         <button type="button" class="button ghost small" id="mapUndo">Annuler</button>
         <button type="button" class="button ghost small" id="mapRedo">Rétablir</button>
         <span class="toolbar-sep" aria-hidden="true"></span>
-        <button type="button" class="button ghost small" id="mapZoomOut" aria-label="Zoom arrière">−</button>
-        <button type="button" class="button ghost small" id="mapZoomIn" aria-label="Zoom avant">+</button>
         <button type="button" class="button ghost small" id="mapFit">Ajuster</button>
-        <button type="button" class="button ghost small" id="mapFullscreen">Plein écran</button>
         <span class="toolbar-sep" aria-hidden="true"></span>
         <button type="button" class="button ghost small" id="mapOutlineToggle" aria-pressed="false">Vue liste</button>
       </div>
@@ -200,16 +197,10 @@
       <div class="map-layout">
         <div class="map-stage">
           <div class="map-viewport" id="mapViewport" tabindex="0"
-               aria-label="Canevas de la carte mentale. Glisse le fond pour déplacer la vue. Utilise les boutons plus et moins pour zoomer. Touche un nœud pour le modifier.">
+               aria-label="Canevas de la carte mentale. Glisse le fond pour déplacer la vue. Pince avec deux doigts pour zoomer. Touche un nœud pour le modifier.">
             <div class="map-world" id="mapWorld">
               <svg id="mapLinks" class="map-links"></svg>
               <div id="mapNodes" class="map-nodes"></div>
-            </div>
-            <div class="map-zoom-controls" role="group" aria-label="Zoom de la carte">
-              <button type="button" id="mapZoomInFloat" aria-label="Zoomer">+</button>
-              <button type="button" id="mapZoomOutFloat" aria-label="Dézoomer">−</button>
-              <button type="button" id="mapFitFloat" aria-label="Ajuster la vue">⤢</button>
-              <button type="button" id="mapFullscreenFloat" aria-label="Plein écran">⛶</button>
             </div>
             <div class="map-empty" id="mapEmpty">
               <p class="kicker">Construction guidée</p>
@@ -219,7 +210,7 @@
               <p class="map-sort-progress" id="mapSortProgress">0 / 18 éléments triés</p>
             </div>
           </div>
-          <p class="hint" id="mapTouchHelp">Glisse le fond pour déplacer. Utilise les boutons + / − pour zoomer. Touche un nœud pour le modifier.</p>
+          <p class="hint" id="mapTouchHelp">Glisse le fond pour déplacer. Pince avec deux doigts pour zoomer. Touche un nœud pour le modifier.</p>
         </div>
         <aside class="map-inspector" id="mapInspector" aria-label="Panneau du nœud sélectionné"></aside>
       </div>

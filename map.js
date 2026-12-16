@@ -545,6 +545,8 @@ function finishLink(toId) {
 
 function renderInspector() {
   const node = selectedNodeId ? nodeById(selectedNodeId) : null;
+  const linkSel = selectedLinkId ? state.links.find((l) => l.id === selectedLinkId) : null;
+  els.inspector.classList.toggle("is-open", !!(node || linkSel));
   if (node) {
     const catOptions = Object.entries(CATEGORIES).filter(([id]) => id !== "nuance")
       .map(
@@ -626,7 +628,7 @@ function renderInspector() {
       <button type="button" class="button secondary" data-action="add-node">Ajouter un nœud</button>
       <button type="button" class="button ghost" data-action="fit">Ajuster la vue</button>
     </div>
-    <p class="hint">Glisse le fond pour déplacer. Utilise les boutons + / − pour zoomer.</p>
+    <p class="hint">Glisse le fond pour déplacer. Pince avec deux doigts pour zoomer.</p>
   `;
 }
 
@@ -820,7 +822,30 @@ export function initMap(options) {
     els.viewport.classList.add("is-panning");
   });
 
+  /* Zoom au pincement : deux doigts sur le canevas. */
+  const pinchPointers = new Map();
+  let pinch = null;
+  els.viewport.addEventListener("pointerdown", (event) => {
+    pinchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinchPointers.size === 2) {
+      const [a, b] = Array.from(pinchPointers.values());
+      pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+      pan = null;
+      els.viewport.classList.remove("is-panning");
+    }
+  });
   els.viewport.addEventListener("pointermove", (event) => {
+    if (pinchPointers.has(event.pointerId)) {
+      pinchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+    if (pinch && pinchPointers.size >= 2) {
+      const [a, b] = Array.from(pinchPointers.values());
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const rect = els.viewport.getBoundingClientRect();
+      zoomAt((a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top, dist / pinch.dist);
+      pinch.dist = dist;
+      return;
+    }
     if (!pan || event.pointerId !== pan.id) return;
     const dx = event.clientX - pan.x;
     const dy = event.clientY - pan.y;
@@ -843,8 +868,12 @@ export function initMap(options) {
     }
     notify();
   }
-  els.viewport.addEventListener("pointerup", endPan);
-  els.viewport.addEventListener("pointercancel", endPan);
+  const endPinchPointer = (event) => {
+    pinchPointers.delete(event.pointerId);
+    if (pinchPointers.size < 2) pinch = null;
+  };
+  els.viewport.addEventListener("pointerup", (event) => { endPinchPointer(event); endPan(event); });
+  els.viewport.addEventListener("pointercancel", (event) => { endPinchPointer(event); endPan(event); });
 
   els.viewport.addEventListener(
     "wheel",
