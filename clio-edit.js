@@ -730,65 +730,78 @@
     }
     return null;
   }
+  /* Habillage de la fenetre d'identite dans le style de chaque activite. */
+  const ID_THEMES = {
+    proj_regimes: { bg: 'rgba(47,39,32,.66)', card: '#f7f2e7', ink: '#2f2720', mute: '#6f5b40', accent: '#8b2f2f', onAccent: '#fffaf0', line: '#b9a17f', input: '#fffaf0', radius: '6px', title: 'Georgia,"Iowan Old Style",serif', font: 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', kicker: 'ENQUÊTE · RÉGIMES TOTALITAIRES' },
+    proj_grece: { bg: 'rgba(2,7,11,.82)', card: '#0a141c', ink: '#f4ead6', mute: '#bcb09a', accent: '#e2b264', onAccent: '#0a141c', line: 'rgba(226,178,100,.4)', input: '#071a24', radius: '14px', title: 'Georgia,"Iowan Old Style",serif', font: '-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif', kicker: 'LE MONDE DES CITÉS GRECQUES' },
+    proj_egypte: { bg: 'rgba(7,11,16,.85)', card: '#0b1118', ink: '#f3e9d6', mute: '#b8ab94', accent: '#e8b44a', onAccent: '#0b1118', line: 'rgba(232,180,74,.4)', input: '#070b10', radius: '14px', title: 'Georgia,"Times New Roman",serif', font: '"Segoe UI",system-ui,-apple-system,sans-serif', kicker: 'MYSTÈRE EN ÉGYPTE' },
+    proj_littoraux: { bg: 'rgba(16,43,45,.55)', card: '#FFFDF7', ink: '#102B2D', mute: '#6F7E78', accent: '#0E7C86', onAccent: '#ffffff', line: '#DED4C0', input: '#FBF6E9', radius: '20px', title: '"Fraunces","Iowan Old Style",Georgia,serif', font: '"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif', kicker: 'HABITER LES LITTORAUX' },
+    proj_monument: { bg: 'rgba(8,46,54,.6)', card: '#fbf6ec', ink: '#122b33', mute: '#46616a', accent: '#0f6b6b', onAccent: '#ffffff', line: '#f1e4cd', input: '#fffdf7', radius: '18px', title: '"Avenir Next","Trebuchet MS","Segoe UI",system-ui,sans-serif', font: '"Avenir Next","Trebuchet MS","Segoe UI",system-ui,sans-serif', kicker: 'LE MONUMENT AUX MORTS DE MONTPELLIER' }
+  };
   function identityGate() {
     try {
       if (window.top !== window.self) return;
       if (/(?:^|[?&])(?:clioedit|edit|prof)=1(?:&|$)/.test(location.search)) return;
       if (unlockValid()) return;
+      /* Fenetre a chaque ouverture de l'activite, pre-remplie avec
+         l'identite deja connue sur cet appareil. */
       const known = readIdentity() || identityFromActivity();
-      if (known) {
-        try { localStorage.setItem(ID_KEY, JSON.stringify(known)); } catch (e) {}
-        applyIdentity(known);
-        return;
-      }
+      const t = ID_THEMES[PROJECT] || ID_THEMES.proj_regimes;
+      let mode = known ? (known.solo ? 1 : known.trinome ? 3 : 2) : 2;
       const box = document.createElement('div');
       box.setAttribute('data-clio-identity', '');
-      box.style.cssText = 'position:fixed;inset:0;z-index:2147483500;background:rgba(15,43,38,.72);display:flex;align-items:center;justify-content:center;padding:18px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:auto';
-      /* Pas d'attribut required : les champs masques (eleve 2 en solo,
-         eleve 3 hors trinome) bloqueraient l'envoi du formulaire.
-         La verification est faite en JS selon le mode choisi, binome
-         par defaut sans cocher aucune case. */
-      const field = (id, label, ph) => '<label style="display:block;font-size:13px;font-weight:600;color:#475569;margin-bottom:10px">' + label
-        + '<input id="' + id + '" maxlength="40" autocomplete="off" placeholder="' + ph + '" style="display:block;width:100%;box-sizing:border-box;font-size:17px;padding:11px;border:1px solid #cbd5e1;border-radius:10px;margin-top:4px"></label>';
-      box.innerHTML = '<form style="background:#fff;color:#0f172a;border-radius:18px;padding:26px;max-width:430px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.35)">'
-        + '<div style="font-size:22px;font-weight:800;margin-bottom:6px">Qui êtes-vous ?</div>'
-        + '<div style="font-size:14px;color:#475569;margin-bottom:14px">Pour commencer l’activité, écrivez le <strong>prénom et le nom</strong> de chaque élève du groupe.</div>'
-        + '<label style="display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="clio-id-solo" style="width:20px;height:20px">Je travaille seul</label>'
-        + '<label style="display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600;margin-bottom:14px;cursor:pointer"><input type="checkbox" id="clio-id-trinome" style="width:20px;height:20px">Je travaille en trinôme</label>'
+      box.style.cssText = 'position:fixed;inset:0;z-index:2147483500;background:' + t.bg + ';display:flex;align-items:center;justify-content:center;padding:18px;font-family:' + t.font + ';overflow:auto';
+      const field = (id, label, ph, value) => '<label style="display:block;font-size:13px;font-weight:600;color:' + t.mute + ';margin-bottom:10px">' + label
+        + '<input id="' + id + '" maxlength="40" autocomplete="off" placeholder="' + ph + '" value="' + String(value || '').replace(/"/g, '&quot;') + '" style="display:block;width:100%;box-sizing:border-box;font-size:17px;padding:11px;border:1px solid ' + t.line + ';border-radius:10px;margin-top:4px;background:' + t.input + ';color:' + t.ink + '"></label>';
+      const modeBtn = (n, label) => '<button type="button" data-mode="' + n + '" style="flex:1;padding:12px 6px;font-size:15px;font-weight:700;border-radius:11px;cursor:pointer;border:1px solid ' + t.line + ';background:transparent;color:' + t.ink + '">' + label + '</button>';
+      box.innerHTML = '<form style="background:' + t.card + ';color:' + t.ink + ';border:1px solid ' + t.line + ';border-radius:' + t.radius + ';padding:26px;max-width:450px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.4)">'
+        + '<div style="font-size:11px;letter-spacing:.16em;font-weight:700;color:' + t.accent + ';margin-bottom:8px">' + t.kicker + '</div>'
+        + '<div style="font-family:' + t.title + ';font-size:26px;font-weight:700;margin-bottom:6px">Qui êtes-vous ?</div>'
+        + '<div style="font-size:14px;color:' + t.mute + ';margin-bottom:16px">Pour commencer l’activité, écrivez le <strong>prénom et le nom</strong> de chaque élève du groupe.</div>'
+        + '<div style="display:flex;gap:8px;margin-bottom:18px" role="group" aria-label="Nombre d’élèves">'
+        + modeBtn(1, '1 · Je travaille seul') + modeBtn(2, '2 · Binôme') + modeBtn(3, '3 · Trinôme')
+        + '</div>'
         + '<div style="font-weight:700;margin-bottom:6px">Élève 1</div>'
-        + field('clio-id-a-first', 'Prénom', 'Prénom')
-        + field('clio-id-a-last', 'Nom', 'Nom')
+        + field('clio-id-a-first', 'Prénom', 'Prénom', known && known.a.first)
+        + field('clio-id-a-last', 'Nom', 'Nom', known && known.a.last)
         + '<div id="clio-id-b-block"><div style="font-weight:700;margin:8px 0 6px">Élève 2</div>'
-        + field('clio-id-b-first', 'Prénom', 'Prénom')
-        + field('clio-id-b-last', 'Nom', 'Nom') + '</div>'
-        + '<div id="clio-id-c-block" hidden><div style="font-weight:700;margin:8px 0 6px">Élève 3</div>'
-        + field('clio-id-c-first', 'Prénom', 'Prénom')
-        + field('clio-id-c-last', 'Nom', 'Nom') + '</div>'
-        + '<div data-err style="color:#b42318;font-size:14px;min-height:18px;margin:4px 0 8px"></div>'
-        + '<button style="width:100%;font-size:17px;font-weight:700;padding:13px;border:0;border-radius:11px;background:#1E4A41;color:#fff;cursor:pointer">Commencer l’activité</button></form>';
+        + field('clio-id-b-first', 'Prénom', 'Prénom', known && known.b && known.b.first)
+        + field('clio-id-b-last', 'Nom', 'Nom', known && known.b && known.b.last) + '</div>'
+        + '<div id="clio-id-c-block"><div style="font-weight:700;margin:8px 0 6px">Élève 3</div>'
+        + field('clio-id-c-first', 'Prénom', 'Prénom', known && known.c && known.c.first)
+        + field('clio-id-c-last', 'Nom', 'Nom', known && known.c && known.c.last) + '</div>'
+        + '<div data-err style="color:#c0392b;font-size:14px;min-height:18px;margin:4px 0 8px"></div>'
+        + '<button style="width:100%;font-size:17px;font-weight:700;padding:13px;border:0;border-radius:11px;background:' + t.accent + ';color:' + t.onAccent + ';cursor:pointer">Commencer l’activité</button></form>';
       document.body.appendChild(box);
       const val = (id) => box.querySelector('#' + id).value.trim().replace(/\s+/g, ' ');
-      const soloBox = box.querySelector('#clio-id-solo');
-      const triBox = box.querySelector('#clio-id-trinome');
       const syncMode = () => {
-        box.querySelector('#clio-id-b-block').hidden = soloBox.checked;
-        box.querySelector('#clio-id-c-block').hidden = !triBox.checked;
+        box.querySelector('#clio-id-b-block').hidden = mode === 1;
+        box.querySelector('#clio-id-c-block').hidden = mode !== 3;
+        box.querySelectorAll('[data-mode]').forEach((btn) => {
+          const on = Number(btn.dataset.mode) === mode;
+          btn.style.background = on ? t.accent : 'transparent';
+          btn.style.color = on ? t.onAccent : t.ink;
+          btn.style.borderColor = on ? t.accent : t.line;
+          btn.setAttribute('aria-pressed', String(on));
+        });
       };
-      soloBox.addEventListener('change', () => { if (soloBox.checked) triBox.checked = false; syncMode(); });
-      triBox.addEventListener('change', () => { if (triBox.checked) soloBox.checked = false; syncMode(); });
-      setTimeout(() => { const f = box.querySelector('#clio-id-a-first'); if (f) f.focus(); }, 60);
+      box.querySelectorAll('[data-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => { mode = Number(btn.dataset.mode); syncMode(); });
+      });
+      syncMode();
+      setTimeout(() => { const f = box.querySelector('#clio-id-a-first'); if (f && !f.value) f.focus(); }, 60);
       box.querySelector('form').addEventListener('submit', (e) => {
         e.preventDefault();
         const id = {
           a: { first: val('clio-id-a-first'), last: val('clio-id-a-last') },
           b: { first: val('clio-id-b-first'), last: val('clio-id-b-last') },
           c: { first: val('clio-id-c-first'), last: val('clio-id-c-last') },
-          solo: soloBox.checked,
-          trinome: triBox.checked
+          solo: mode === 1,
+          trinome: mode === 3
         };
         const missing = !id.a.first || !id.a.last
-          || (!id.solo && (!id.b.first || !id.b.last))
-          || (id.trinome && (!id.c.first || !id.c.last));
+          || (mode >= 2 && (!id.b.first || !id.b.last))
+          || (mode === 3 && (!id.c.first || !id.c.last));
         if (missing) {
           box.querySelector('[data-err]').textContent = 'Il manque un prénom ou un nom : chaque élève du groupe doit être identifié.';
           return;
