@@ -43,7 +43,6 @@
     'wss://test.mosquitto.org:8081/mqtt'
   ];
   const TOPIC = 'clio/edit/v1/' + PROJECT;
-  const ROOT = 'kleo/live/7d3f9a1c';
   const LS_KEY = 'clio.edit.' + PROJECT;
   const META_KEY = 'clio.edit.meta.' + PROJECT;
   const UNLOCK_KEY = 'clio.edit.unlocked.' + PROJECT;
@@ -743,57 +742,6 @@
     proj_littoraux: { bg: 'rgba(16,43,45,.55)', card: '#FFFDF7', ink: '#102B2D', mute: '#6F7E78', accent: '#0E7C86', onAccent: '#ffffff', line: '#DED4C0', input: '#FBF6E9', radius: '20px', title: '"Fraunces","Iowan Old Style",Georgia,serif', font: '"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif', kicker: 'HABITER LES LITTORAUX' },
     proj_monument: { bg: 'rgba(8,46,54,.6)', card: '#fbf6ec', ink: '#122b33', mute: '#46616a', accent: '#0f6b6b', onAccent: '#ffffff', line: '#f1e4cd', input: '#fffdf7', radius: '18px', title: '"Avenir Next","Trebuchet MS","Segoe UI",system-ui,sans-serif', font: '"Avenir Next","Trebuchet MS","Segoe UI",system-ui,sans-serif', kicker: 'LE MONUMENT AUX MORTS DE MONTPELLIER' }
   };
-  /* Ouverture par classe : le professeur choisit pour quelles classes
-     l'activite est ouverte (panneau Clio). On verifie la classe saisie
-     avant de laisser entrer. Sans reponse du serveur apres 1,8 s, on
-     laisse entrer (meme regle que la porte generale). */
-  function normClass(v) {
-    return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/eme/g, 'e').replace(/[^a-z0-9]/g, '');
-  }
-  function checkClassAllowed(classe, cb) {
-    let done = false;
-    const finish = (allowed) => { if (!done) { done = true; cb(allowed); } };
-    try {
-      if (typeof mqtt === 'undefined') { finish(true); return; }
-      let gate = null, labels = null;
-      const timer = setTimeout(() => finish(true), 1800);
-      const decide = () => {
-        if (!gate) return;
-        if (gate.open === false) { clearTimeout(timer); finish(false); return; }
-        if (!gate.classes) { clearTimeout(timer); finish(true); return; }
-        if (!labels) return; /* attendre les noms de classes */
-        clearTimeout(timer);
-        const mine = normClass(classe);
-        const allowed = Object.entries(gate.classes).some(([cid, on]) => {
-          if (!on) return false;
-          const label = labels[cid] && labels[cid].label;
-          return normClass(cid) === mine || (label && normClass(label) === mine);
-        });
-        finish(allowed);
-      };
-      BROKERS.forEach((url) => {
-        let c;
-        try {
-          c = mqtt.connect(url, { clientId: 'clio-gate-' + Math.random().toString(16).slice(2), clean: true, connectTimeout: 5000, reconnectPeriod: 0 });
-        } catch (e) { return; }
-        c.on('connect', () => {
-          c.subscribe(ROOT + '/project/' + PROJECT, { qos: 1 });
-          c.subscribe(ROOT + '/students/v1', { qos: 1 });
-        });
-        c.on('message', (topic, payload) => {
-          let data = null;
-          try { data = JSON.parse(String(payload)); } catch (e) { return; }
-          if (!data || typeof data !== 'object') return;
-          if (topic === ROOT + '/project/' + PROJECT && typeof data.open === 'boolean') { gate = data; decide(); }
-          if (topic === ROOT + '/students/v1' && data.levels) { labels = data.levels; decide(); }
-          if (done) { try { c.end(true); } catch (e) {} }
-        });
-        c.on('error', () => {});
-        setTimeout(() => { try { c.end(true); } catch (e) {} }, 4000);
-      });
-    } catch (e) { finish(true); }
-  }
   function identityGate() {
     try {
       if (window.top !== window.self) return;
@@ -866,20 +814,9 @@
             : 'Il manque un prénom ou un nom : chaque élève du groupe doit être identifié.';
           return;
         }
-        const btn = box.querySelector('form button:not([data-mode])');
-        if (btn) { btn.disabled = true; btn.textContent = 'Vérification de la classe…'; }
-        checkClassAllowed(id.classe, (allowed) => {
-          if (!allowed) {
-            box.querySelector('form').innerHTML =
-              '<div style="font-family:' + t.title + ';font-size:24px;font-weight:700;margin-bottom:8px">Activité fermée pour ta classe</div>'
-              + '<div style="font-size:15px;color:' + t.mute + ';margin-bottom:18px">Le professeur n’a pas ouvert cette activité pour les <strong>' + id.classe.replace(/</g, '&lt;') + '</strong>. Vérifie que la classe est bien écrite, ou attends qu’il l’ouvre pour ta classe.</div>'
-              + '<button type="button" onclick="location.reload()" style="width:100%;font-size:16px;font-weight:700;padding:12px;border:0;border-radius:11px;background:' + t.accent + ';color:' + t.onAccent + ';cursor:pointer">Corriger la classe</button>';
-            return;
-          }
-          try { localStorage.setItem(ID_KEY, JSON.stringify(id)); } catch (e2) {}
-          applyIdentity(id);
-          box.remove();
-        });
+        try { localStorage.setItem(ID_KEY, JSON.stringify(id)); } catch (e2) {}
+        applyIdentity(id);
+        box.remove();
       });
     } catch (e) {}
   }
