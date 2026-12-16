@@ -41,16 +41,16 @@ export const BRIEFING = {
 };
 
 export const EVALUATION = {
-  questionPoints: 0.5,
-  mechanismPoints: 0.5,
-  sortPoints: 0.25,
+  questionPoints: 1,
+  mechanismPoints: 1,
+  sortPoints: 1,
   map: {
-    points: 4,
+    points: 0,
     correction:
       "La carte doit partir du sujet central, distinguer les points communs, l'URSS et l'Allemagne nazie. Les liens doivent être lisibles, les idées précises et au moins cinq nœuds doivent porter une source."
   },
   conclusion: {
-    points: 2.5,
+    points: 4,
     correction:
       "La conclusion doit comparer les deux régimes : un point commun, une différence idéologique, une différence de cible ou d'économie, et une phrase qui refuse de les confondre. Trois à cinq phrases suffisent."
   }
@@ -99,7 +99,7 @@ export const DOSSIERS = [
         prompt: "Qui détient le pouvoir et comment s'impose-t-il ?",
         hint: "Appuie-toi sur les dates : 1922, 1924, 1929.",
         placeholder: "Je repère que...",
-        points: 0.5,
+        points: 1,
         correction:
           "Staline et le Parti communiste détiennent le pouvoir. Secrétaire général depuis 1922, Staline écarte ses rivaux puis impose son pouvoir personnel après 1929. Le parti unique contrôle l'État, la presse, les syndicats et les organisations de jeunesse."
       },
@@ -108,7 +108,7 @@ export const DOSSIERS = [
         prompt: "Quels groupes sont frappés par la collectivisation et la Grande Terreur ?",
         hint: "Cherche les mots « koulaks », « ennemis du peuple », « NKVD ».",
         placeholder: "Les victimes sont...",
-        points: 0.5,
+        points: 1,
         correction:
           "La collectivisation frappe les koulaks et les paysans qui résistent ; la Grande Terreur frappe les anciens opposants, les cadres du parti, des minorités nationales et des citoyens ordinaires dénoncés comme « ennemis du peuple ». Les victimes sont déportées au Goulag ou exécutées."
       },
@@ -117,7 +117,7 @@ export const DOSSIERS = [
         prompt: "La Constitution de 1936 limite-t-elle le pouvoir de Staline ? Justifie avec les deux extraits.",
         hint: "Compare ce que le texte proclame et ce que dit le second extrait.",
         placeholder: "Le texte proclame..., mais...",
-        points: 0.5,
+        points: 1,
         correction:
           "Non. La Constitution proclame des droits et le suffrage universel, mais le parti unique, la censure et la police politique (NKVD) empêchent leur application. Les élections ne sont pas concurrentielles : le texte sert aussi de façade."
       }
@@ -171,7 +171,7 @@ export const DOSSIERS = [
         prompt: "Comment Hitler devient-il chancelier en janvier 1933 ?",
         hint: "Relis la première phrase du dossier.",
         placeholder: "Non, car...",
-        points: 0.5,
+        points: 1,
         correction:
           "Non. Hitler est nommé chancelier par le président Hindenburg le 30 janvier 1933. Le NSDAP obtient 43,9 % des voix le 5 mars 1933, sans majorité absolue : il n'a jamais été élu chancelier."
       },
@@ -180,7 +180,7 @@ export const DOSSIERS = [
         prompt: "Quelles étapes lui permettent de concentrer le pouvoir entre janvier 1933 et août 1934 ?",
         hint: "Repère au moins quatre dates et ce qui se passe à chaque fois.",
         placeholder: "D'abord..., ensuite..., puis...",
-        points: 0.5,
+        points: 1,
         correction:
           "30 janvier 1933 : nomination comme chancelier ; 27-28 février : incendie du Reichstag ; 28 février : décret qui suspend les libertés ; 5 mars : élections ; 23 mars : loi des pleins pouvoirs ; août 1934 : mort de Hindenburg, Hitler cumule chancelier et président et prend le titre de Führer."
       },
@@ -189,7 +189,7 @@ export const DOSSIERS = [
         prompt: "Pourquoi le décret du 28 février 1933 est-il un tournant ?",
         hint: "Que suspend-il ? Contre qui est-il utilisé ?",
         placeholder: "Ce décret...",
-        points: 0.5,
+        points: 1,
         correction:
           "Il suspend les principales libertés de la Constitution de Weimar (articles 114, 115, 117, 118, 123, 124 et 153) et permet les arrestations massives, notamment des communistes et des sociaux-démocrates. La violence devient légale."
       }
@@ -234,7 +234,7 @@ export const DOSSIERS = [
         prompt: "Quelle différence la loi fait-elle entre « citoyen » et « sujet de l'État » ?",
         hint: "Cherche les droits politiques.",
         placeholder: "Le citoyen..., le sujet...",
-        points: 0.5,
+        points: 1,
         correction:
           "Le citoyen du Reich est une personne de « sang allemand ou apparenté » qui possède les droits politiques. Le sujet de l'État est privé de la citoyenneté et des droits politiques : les Juifs sont placés dans cette catégorie inférieure."
       },
@@ -243,7 +243,7 @@ export const DOSSIERS = [
         prompt: "Comment le régime définit-il qui est juif ? Pourquoi est-ce une définition raciale ?",
         hint: "Le critère est-il la religion ou l'ascendance ?",
         placeholder: "La loi se fonde sur...",
-        points: 0.5,
+        points: 1,
         correction:
           "La loi et ses décrets définissent le Juif par le nombre de grands-parents juifs (trois ou quatre, avec des cas particuliers). Le critère est l'ascendance, pas la religion : c'est une définition raciale et pseudo-scientifique."
       },
@@ -252,7 +252,7 @@ export const DOSSIERS = [
         prompt: "En quoi ces lois révèlent-elles l'idéologie nazie ?",
         hint: "Relie-les à l'antisémitisme et à la hiérarchie des races.",
         placeholder: "Ces lois montrent que...",
-        points: 0.5,
+        points: 1,
         correction:
           "Elles inscrivent dans le droit la hiérarchie des « races », l'antisémitisme et l'exclusion des Juifs. Elles légitiment la persécution, préparent la spoliation et la ségrégation, et s'inscrivent dans un processus qui conduit au génocide."
       }
@@ -298,7 +298,7 @@ export const DOSSIERS = [
         prompt: "Quels moyens communs les deux pavillons utilisent-ils ?",
         hint: "Regarde la taille, la symétrie, les symboles.",
         placeholder: "Les deux...",
-        points: 0.5,
+        points: 1,
         correction:
           "Les deux pavillons utilisent la verticalité, la symétrie, la démesure, des matériaux massifs, des symboles et une mise en scène de la foule. Ils cherchent à impressionner les visiteurs et à montrer la puissance du régime."
       },
@@ -307,7 +307,7 @@ export const DOSSIERS = [
         prompt: "Qu'est-ce qui distingue leurs messages ?",
         hint: "Compare la sculpture soviétique et l'aigle allemand.",
         placeholder: "Le pavillon soviétique..., tandis que...",
-        points: 0.5,
+        points: 1,
         correction:
           "L'URSS célèbre les travailleurs, l'industrie et le progrès : L'Ouvrier et la kolkhozienne associent un ouvrier et une paysanne. L'Allemagne nazie célèbre la communauté raciale, la guerre et le chef : l'aigle, la croix gammée et le néoclassicisme disent la domination."
       },
@@ -316,7 +316,7 @@ export const DOSSIERS = [
         prompt: "Pourquoi cette photographie est-elle une source sur la propagande ?",
         hint: "Qui a commandé ces bâtiments ? Dans quel but ?",
         placeholder: "Cette image...",
-        points: 0.5,
+        points: 1,
         correction:
           "Ce sont des bâtiments officiels commandés par les deux régimes pour l'Exposition de 1937. Leur but est de montrer la puissance et la modernité. La photographie est donc un document de propagande : elle ne prouve pas à elle seule la réalité sociale ou économique."
       }
@@ -331,7 +331,7 @@ export const MECHANISMS = [
     id: "m1",
     label: "Un parti unique dirige l'État et la société.",
     answer: "both",
-    points: 0.5,
+    points: 1,
     feedback:
       "Oui, dans les deux cas. En URSS, le Parti communiste encadre l'État et les organisations. En Allemagne, le NSDAP devient le seul parti autorisé en 1933 et noyaute l'administration, la police et les organisations de masse."
   },
@@ -339,7 +339,7 @@ export const MECHANISMS = [
     id: "m2",
     label: "Le chef fait l'objet d'un culte de la personnalité organisé.",
     answer: "both",
-    points: 0.5,
+    points: 1,
     feedback:
       "Staline et Hitler sont présentés comme des figures exceptionnelles, au-dessus des institutions. Les images, les meetings et les récits officiels construisent ce culte."
   },
@@ -347,7 +347,7 @@ export const MECHANISMS = [
     id: "m3",
     label: "Une police politique arrête les opposants sans jugement et les enferme dans des camps.",
     answer: "both",
-    points: 0.5,
+    points: 1,
     feedback:
       "Le NKVD et la Gestapo/SS partagent la détention arbitraire et le camp. Mais les cibles et les logiques diffèrent : classe et « ennemi du peuple » en URSS, race et opposition politique en Allemagne."
   },
@@ -355,7 +355,7 @@ export const MECHANISMS = [
     id: "m4",
     label: "L'économie est collectivisée et planifiée par l'État.",
     answer: "urss",
-    points: 0.5,
+    points: 1,
     feedback:
       "En URSS : nationalisation, collectivisation et plans quinquennaux. En Allemagne, la propriété privée est maintenue, même si l'État dirige l'économie vers l'autarcie et la guerre."
   },
@@ -363,7 +363,7 @@ export const MECHANISMS = [
     id: "m5",
     label: "La propriété privée est maintenue, mais l'État oriente l'économie vers la guerre.",
     answer: "allemagne",
-    points: 0.5,
+    points: 1,
     feedback:
       "C'est le cas nazi : les entreprises privées restent, mais le plan de quatre ans (1936), l'autarcie et le réarmement orientent la production."
   },
@@ -371,7 +371,7 @@ export const MECHANISMS = [
     id: "m6",
     label: "La loi définit les droits selon l'appartenance « raciale ».",
     answer: "allemagne",
-    points: 0.5,
+    points: 1,
     feedback:
       "Les lois de Nuremberg (1935) en sont l'exemple. L'URSS définit officiellement les droits selon la classe sociale, pas selon une « race »."
   },
@@ -389,7 +389,7 @@ export const SORT_ITEMS = [
     text: "Parti unique et chef incontesté",
     nodeTitle: "Parti unique et chef",
     answer: "commun",
-    points: 0.25,
+    points: 1,
     feedback: "Point commun, mais à préciser : les partis et les modes d'exercice du pouvoir ne sont pas identiques."
   },
   {
@@ -397,7 +397,7 @@ export const SORT_ITEMS = [
     text: "Culte de la personnalité",
     nodeTitle: "Culte de la personnalité",
     answer: "commun",
-    points: 0.25,
+    points: 1,
     feedback: "Point commun : les deux régimes organisent des images et des récits qui exaltent le chef."
   },
   {
@@ -405,7 +405,7 @@ export const SORT_ITEMS = [
     text: "Police politique et camps",
     nodeTitle: "Police politique et camps",
     answer: "commun",
-    points: 0.25,
+    points: 1,
     feedback: "Point commun : détention arbitraire et camps. Les cibles et les logiques restent différentes."
   },
   {
@@ -413,7 +413,7 @@ export const SORT_ITEMS = [
     text: "Collectivisation des terres et plans quinquennaux",
     nodeTitle: "Collectivisation et plans",
     answer: "urss",
-    points: 0.25,
+    points: 1,
     feedback: "Propre à l'URSS : nationalisation, collectivisation, plans quinquennaux."
   },
   {
@@ -421,7 +421,7 @@ export const SORT_ITEMS = [
     text: "Lois raciales de Nuremberg (1935)",
     nodeTitle: "Lois de Nuremberg",
     answer: "allemagne",
-    points: 0.25,
+    points: 1,
     feedback: "Propre à l'Allemagne nazie : la loi y définit les droits selon la « race »."
   },
   {
@@ -429,7 +429,7 @@ export const SORT_ITEMS = [
     text: "Autarcie et réarmement",
     nodeTitle: "Autarcie et réarmement",
     answer: "allemagne",
-    points: 0.25,
+    points: 1,
     feedback: "Propre à l'Allemagne nazie : économie privée encadrée, autarcie, préparation de la guerre."
   },
   {
@@ -437,7 +437,7 @@ export const SORT_ITEMS = [
     text: "Goulag et Grande Terreur (1937-1938)",
     nodeTitle: "Goulag et Grande Terreur",
     answer: "urss",
-    points: 0.25,
+    points: 1,
     feedback: "Propre à l'URSS : répression de masse du NKVD et système du Goulag."
   },
   {
@@ -445,7 +445,7 @@ export const SORT_ITEMS = [
     text: "Le nazisme est un socialisme parce que le parti s'appelle NSDAP",
     nodeTitle: "Le nazisme est-il socialiste ?",
     answer: "allemagne",
-    points: 0.25,
+    points: 1,
     feedback: "Faux. Le nom du parti ne définit pas son économie : l'Allemagne nazie maintient la propriété privée et réprime les syndicats et la gauche."
   },
   {
@@ -453,7 +453,7 @@ export const SORT_ITEMS = [
     text: "La famine de 1932-1933 a fait environ 7 millions de morts",
     nodeTitle: "Famine de 1932-1933",
     answer: "urss",
-    points: 0.25,
+    points: 1,
     feedback: "C'est une estimation d'historiens (EHNE), à présenter comme telle."
   },
   {
@@ -461,7 +461,7 @@ export const SORT_ITEMS = [
     text: "L'extermination des Juifs d'Europe fait 6 millions de victimes",
     nodeTitle: "Génocide des Juifs d'Europe",
     answer: "allemagne",
-    points: 0.25,
+    points: 1,
     feedback: "Génocide planifié et exécuté par l'Allemagne nazie et ses complices, surtout entre 1941 et 1945."
   },
   {
@@ -469,7 +469,7 @@ export const SORT_ITEMS = [
     text: "Une affiche du parti montre le chef acclamé par la foule : elle prouve que tout le peuple l'admire.",
     nodeTitle: "Une affiche = l'opinion du peuple ?",
     answer: "allemagne",
-    points: 0.25,
+    points: 1,
     feedback:
       "C'est de la propagande : l'affiche montre ce que le parti veut faire croire, pas l'opinion réelle de toute la population. Il faut la confronter à d'autres sources."
   },
@@ -478,7 +478,7 @@ export const SORT_ITEMS = [
     text: "Un journal officiel du parti présente les réalisations du régime : c'est un témoignage neutre.",
     nodeTitle: "Un journal du parti = neutre ?",
     answer: "allemagne",
-    points: 0.25,
+    points: 1,
     feedback:
       "Non : un journal officiel est un média de propagande. Il donne la version du parti et doit être identifié comme tel, puis comparé à d'autres documents."
   },
@@ -487,7 +487,7 @@ export const SORT_ITEMS = [
     text: "Communisme bolchevique — extrême gauche",
     nodeTitle: "Communisme bolchevique",
     answer: "urss",
-    points: 0.25,
+    points: 1,
     feedback: "Propre à l'URSS : l'idéologie officielle est le communisme hérité des bolcheviks de Lénine, un projet d'extrême gauche qui promet une société sans classes, mais qui passe par la dictature du parti unique."
   },
   {
@@ -495,7 +495,7 @@ export const SORT_ITEMS = [
     text: "Fascisme — extrême droite",
     nodeTitle: "Fascisme",
     answer: "allemagne",
-    points: 0.25,
+    points: 1,
     feedback: "Propre à l'Allemagne nazie dans ce tri : le nazisme est une forme de fascisme, idéologie d'extrême droite fondée sur le nationalisme, le rejet de la démocratie et, pour les nazis, le racisme et l'antisémitisme."
   },
   {
@@ -503,7 +503,7 @@ export const SORT_ITEMS = [
     text: "Endoctrinement / embrigadement de la population",
     nodeTitle: "Endoctrinement de la population",
     answer: "commun",
-    points: 0.25,
+    points: 1,
     feedback: "Point commun : les deux régimes encadrent la population dès l'enfance (organisations de jeunesse, école, propagande) pour fabriquer des sujets loyaux au parti et au chef."
   },
   {
@@ -511,7 +511,7 @@ export const SORT_ITEMS = [
     text: "Mein Kampf",
     nodeTitle: "Mein Kampf",
     answer: "allemagne",
-    points: 0.25,
+    points: 1,
     feedback: "Propre à l'Allemagne nazie : le livre d'Hitler (1925) expose le programme nazi, antisémite et expansionniste (espace vital)."
   },
   {
@@ -519,7 +519,7 @@ export const SORT_ITEMS = [
     text: "Führer",
     nodeTitle: "Le Führer",
     answer: "allemagne",
-    points: 0.25,
+    points: 1,
     feedback: "Propre à l'Allemagne nazie : « Führer » (le guide) est le titre d'Hitler, chef incontesté du parti et de l'État, au centre du culte de la personnalité."
   },
   {
@@ -527,7 +527,7 @@ export const SORT_ITEMS = [
     text: "Petit père des peuples",
     nodeTitle: "Petit père des peuples",
     answer: "urss",
-    points: 0.25,
+    points: 1,
     feedback: "Propre à l'URSS : surnom donné à Staline par la propagande, qui le présente comme un père protecteur de tous les peuples soviétiques, au centre du culte de la personnalité."
   }
 ];

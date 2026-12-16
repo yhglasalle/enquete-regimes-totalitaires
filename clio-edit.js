@@ -152,10 +152,14 @@
     writeLocal();
   }
   function unlockValid() {
-    if (window.ClioAuth) return ClioAuth.proofValid(UNLOCK_KEY, CODE_SHA256);
+    /* Code deja donne a l'entree de Clio (session professeur) : on ne le
+       redemande pas ici non plus. */
+    if (window.ClioAuth) return ClioAuth.proofValid(UNLOCK_KEY, CODE_SHA256) || ClioAuth.teacherAuthed();
     try {
-      const raw = JSON.parse(sessionStorage.getItem(UNLOCK_KEY) || 'null');
-      return !!(raw && raw.v === 2 && raw.h === CODE_SHA256 && raw.exp > Date.now());
+      return [UNLOCK_KEY, 'kleo_teacher'].some((key) => {
+        const raw = JSON.parse(sessionStorage.getItem(key) || 'null');
+        return !!(raw && raw.v === 2 && raw.h === CODE_SHA256 && raw.exp > Date.now());
+      });
     } catch (e) { return false; }
   }
   function setUnlocked() {
@@ -403,6 +407,12 @@
     const code = window.prompt('Code professeur');
     if (code == null) return;
     if (await checkCode(code)) {
+      /* Une seule saisie pour tout : session professeur + code garde
+         pour la surveillance, sans le redemander ailleurs. */
+      try {
+        sessionStorage.setItem('kleo_teacher', JSON.stringify({ v: 2, h: CODE_SHA256, exp: Date.now() + 6 * 3600000 }));
+        sessionStorage.setItem('clio.suivi.code', JSON.stringify({ c: String(code).trim(), exp: Date.now() + 6 * 3600000 }));
+      } catch (e) {}
       lockReset();
       setUnlocked();
     } else {
