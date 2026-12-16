@@ -50,7 +50,7 @@ export const EVALUATION = {
       "La carte doit partir du sujet central, distinguer les points communs, l'URSS, l'Allemagne nazie et les éléments à vérifier ou à nuancer. Les liens doivent être lisibles, les idées précises et au moins cinq nœuds doivent porter une source."
   },
   conclusion: {
-    points: 4,
+    points: 2.5,
     correction:
       "La conclusion doit comparer les deux régimes : un point commun, une différence idéologique, une différence de cible ou d'économie, et une phrase qui refuse de les confondre. Trois à cinq phrases suffisent."
   }
@@ -482,6 +482,54 @@ export const SORT_ITEMS = [
     points: 0.25,
     feedback:
       "Non : un journal officiel est un média de propagande. Il donne la version du parti et doit être identifié comme tel, puis comparé à d'autres documents."
+  },
+  {
+    id: "s17",
+    text: "Communisme bolchevique — extrême gauche",
+    nodeTitle: "Communisme bolchevique",
+    answer: "urss",
+    points: 0.25,
+    feedback: "Propre à l'URSS : l'idéologie officielle est le communisme hérité des bolcheviks de Lénine, un projet d'extrême gauche qui promet une société sans classes, mais qui passe par la dictature du parti unique."
+  },
+  {
+    id: "s18",
+    text: "Fascisme — extrême droite",
+    nodeTitle: "Fascisme",
+    answer: "allemagne",
+    points: 0.25,
+    feedback: "Propre à l'Allemagne nazie dans ce tri : le nazisme est une forme de fascisme, idéologie d'extrême droite fondée sur le nationalisme, le rejet de la démocratie et, pour les nazis, le racisme et l'antisémitisme."
+  },
+  {
+    id: "s19",
+    text: "Endoctrinement / embrigadement de la population",
+    nodeTitle: "Endoctrinement de la population",
+    answer: "commun",
+    points: 0.25,
+    feedback: "Point commun : les deux régimes encadrent la population dès l'enfance (organisations de jeunesse, école, propagande) pour fabriquer des sujets loyaux au parti et au chef."
+  },
+  {
+    id: "s20",
+    text: "Mein Kampf",
+    nodeTitle: "Mein Kampf",
+    answer: "allemagne",
+    points: 0.25,
+    feedback: "Propre à l'Allemagne nazie : le livre d'Hitler (1925) expose le programme nazi, antisémite et expansionniste (espace vital)."
+  },
+  {
+    id: "s21",
+    text: "Führer",
+    nodeTitle: "Le Führer",
+    answer: "allemagne",
+    points: 0.25,
+    feedback: "Propre à l'Allemagne nazie : « Führer » (le guide) est le titre d'Hitler, chef incontesté du parti et de l'État, au centre du culte de la personnalité."
+  },
+  {
+    id: "s22",
+    text: "Petit père des peuples",
+    nodeTitle: "Petit père des peuples",
+    answer: "urss",
+    points: 0.25,
+    feedback: "Propre à l'URSS : surnom donné à Staline par la propagande, qui le présente comme un père protecteur de tous les peuples soviétiques, au centre du culte de la personnalité."
   }
 ];
 
