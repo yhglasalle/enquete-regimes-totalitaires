@@ -1540,6 +1540,21 @@ function bindMapToolbar() {
   }
   $("#mapZoomIn").addEventListener("click", () => zoomIn());
   $("#mapZoomOut").addEventListener("click", () => zoomOut());
+  $("#mapZoomInFloat").addEventListener("click", () => zoomIn());
+  $("#mapZoomOutFloat").addEventListener("click", () => zoomOut());
+  $("#mapFitFloat").addEventListener("click", () => fitView());
+  const toggleMapFullscreen = () => {
+    const stage = $(".map-stage");
+    if (!stage) return;
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    if (stage.classList.contains("is-full")) { stage.classList.remove("is-full"); fitView(); return; }
+    if (stage.requestFullscreen) {
+      stage.requestFullscreen().then(() => fitView()).catch(() => { stage.classList.add("is-full"); fitView(); });
+    } else { stage.classList.add("is-full"); fitView(); }
+  };
+  $("#mapFullscreen").addEventListener("click", toggleMapFullscreen);
+  $("#mapFullscreenFloat").addEventListener("click", toggleMapFullscreen);
+  document.addEventListener("fullscreenchange", () => fitView());
   $("#mapFit").addEventListener("click", () => fitView());
 
   $("#mapFromSort").addEventListener("click", () => buildFromSort(state.sort, SORT_ITEMS));
@@ -1624,7 +1639,7 @@ function buildPrintDoc() {
   const answersHtml = buildAnswersHTML();
   const mechanismsHtml = buildMechanismsHTML();
   const sortHtml = buildSortHTML();
-  const groups = ["central", "commun", "urss", "allemagne", "preuve", "nuance"]
+  const groups = ["central", "commun", "urss", "allemagne", "preuve"]
     .map((catId) => {
       const list = nodes.filter((n) => n.category === catId);
       if (!list.length) return "";
@@ -1653,7 +1668,7 @@ function buildPrintDoc() {
     return `<li>${esc(b.label)}${consulted}${url ? `<br>${url}` : ""}</li>`;
   }).join("");
 
-  const legend = Object.entries(CATEGORIES)
+  const legend = Object.entries(CATEGORIES).filter(([id]) => id !== "nuance")
     .map(
       ([id, cat]) =>
         `<span class="print-legend-item"><span class="print-swatch cat-${esc(id)}">${esc(cat.icon)}</span> ${esc(cat.label)}</span>`

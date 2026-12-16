@@ -635,6 +635,32 @@
     isEditing() { return state.editMode; }
   };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  /* Suivi en direct des eleves : charge sur TOUTES les activites, de la
+     meme facon (il n'etait present que sur 2 activites sur 5, d'ou des
+     eleves invisibles dans la surveillance). Le script de suivi
+     s'exclut lui-meme pour le professeur et en mode edition. */
+  function loadSuivi() {
+    try {
+      if (window.__clioSuivi) return;
+      if (/(?:^|[?&])(?:clioedit|edit|prof)=1(?:&|$)/.test(location.search)) return;
+      const conf = {
+        proj_regimes: ['Régimes totalitaires', '[data-member-field="firstName"]', ''],
+        proj_grece: ['Les cités grecques', '#name1, #name2', ''],
+        proj_egypte: ["Mystère en Égypte", 'input[placeholder="Prénom"]', ''],
+        proj_littoraux: ['Habiter les littoraux', '[data-answer="eleve-nom"]', ''],
+        proj_monument: ['Le monument aux morts de Montpellier', '', '1']
+      }[PROJECT];
+      if (!conf) return;
+      const el = document.createElement('script');
+      el.src = 'https://yhglasalle.github.io/clio/clio-suivi.js?v=20261216';
+      el.dataset.project = PROJECT;
+      el.dataset.title = conf[0];
+      if (conf[1]) el.dataset.name = conf[1];
+      if (conf[2]) el.dataset.ask = conf[2];
+      document.head.appendChild(el);
+    } catch (e) {}
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { init(); loadSuivi(); });
+  else { init(); loadSuivi(); }
 })();

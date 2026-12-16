@@ -123,7 +123,7 @@ function normalize(data) {
         .slice(0, 200)
         .filter((n) => n && typeof n === "object" && n.id && !seen.has(String(n.id)) && seen.add(String(n.id)))
         .map((n) => {
-          const category = Object.prototype.hasOwnProperty.call(CATEGORIES, n.category) ? n.category : "commun";
+          const category = n.category === "nuance" ? "commun" : (Object.prototype.hasOwnProperty.call(CATEGORIES, n.category) ? n.category : "commun");
           const shape = SHAPES.some((s) => s.id === n.shape) ? n.shape : "rounded";
           const size = defaultSize(category, shape);
           const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -546,7 +546,7 @@ function finishLink(toId) {
 function renderInspector() {
   const node = selectedNodeId ? nodeById(selectedNodeId) : null;
   if (node) {
-    const catOptions = Object.entries(CATEGORIES)
+    const catOptions = Object.entries(CATEGORIES).filter(([id]) => id !== "nuance")
       .map(
         ([id, cat]) =>
           `<option value="${esc(id)}" ${node.category === id ? "selected" : ""}>${esc(cat.icon)} ${esc(cat.label)}</option>`
@@ -612,7 +612,7 @@ function renderInspector() {
     return;
   }
 
-  const legend = Object.entries(CATEGORIES)
+  const legend = Object.entries(CATEGORIES).filter(([id]) => id !== "nuance")
     .map(
       ([id, cat]) =>
         `<li><span class="legend-swatch cat-${id}" aria-hidden="true">${esc(cat.icon)}</span><span>${esc(cat.label)}</span></li>`
@@ -636,7 +636,7 @@ function renderOutline() {
     els.outline.innerHTML = `<p class="muted">La carte est vide. Ajoute un nœud ou choisis un modèle.</p>`;
     return;
   }
-  const groups = ["central", "commun", "urss", "allemagne", "preuve", "nuance"];
+  const groups = ["central", "commun", "urss", "allemagne", "preuve"];
   const blocks = groups
     .map((catId) => {
       const nodes = state.nodes.filter((n) => n.category === catId);
@@ -983,8 +983,7 @@ export function applyTemplate(name) {
         { id: uid("n"), title: "URSS de Staline / Allemagne nazie", category: "central", shape: "rounded", x: 3765, y: 2938, w: 270, h: 124, note: "", source: "", sourceUrl: "" },
         { id: uid("n"), title: "Points communs", category: "commun", shape: "rounded", x: 3430, y: 2620, w: 214, h: 98, note: "", source: "", sourceUrl: "" },
         { id: uid("n"), title: "URSS de Staline", category: "urss", shape: "rounded", x: 3430, y: 3230, w: 214, h: 98, note: "", source: "", sourceUrl: "" },
-        { id: uid("n"), title: "Allemagne nazie", category: "allemagne", shape: "rounded", x: 4270, y: 2620, w: 214, h: 98, note: "", source: "", sourceUrl: "" },
-        { id: uid("n"), title: "À vérifier / à nuancer", category: "nuance", shape: "rounded", x: 4270, y: 3230, w: 214, h: 98, note: "", source: "", sourceUrl: "" }
+        { id: uid("n"), title: "Allemagne nazie", category: "allemagne", shape: "rounded", x: 4270, y: 2938, w: 214, h: 98, note: "", source: "", sourceUrl: "" }
       ],
       links: []
     }),
@@ -1047,8 +1046,7 @@ export function buildFromSort(placements, items) {
   const branches = [
     { column: "commun", title: "Points communs", category: "commun", x: 3450, y: 2600 },
     { column: "urss", title: "URSS de Staline", category: "urss", x: 3450, y: 3200 },
-    { column: "allemagne", title: "Allemagne nazie", category: "allemagne", x: 4300, y: 2600 },
-    { column: "nuance", title: "À vérifier / à nuancer", category: "nuance", x: 4300, y: 3200 }
+    { column: "allemagne", title: "Allemagne nazie", category: "allemagne", x: 4300, y: 2900 }
   ].map((b) => ({
     ...b,
     id: uid("n"),
@@ -1208,7 +1206,7 @@ export function toSVGFromData(data) {
  */
 export function toPrintSVG() {
   if (!state.nodes.length) return "";
-  const cols = ["commun", "urss", "allemagne", "preuve", "nuance"];
+  const cols = ["commun", "urss", "allemagne", "preuve"];
   const colW = 184;
   const gap = 12;
   const startX = 16;

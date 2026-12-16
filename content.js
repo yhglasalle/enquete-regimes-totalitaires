@@ -47,7 +47,7 @@ export const EVALUATION = {
   map: {
     points: 4,
     correction:
-      "La carte doit partir du sujet central, distinguer les points communs, l'URSS, l'Allemagne nazie et les éléments à vérifier ou à nuancer. Les liens doivent être lisibles, les idées précises et au moins cinq nœuds doivent porter une source."
+      "La carte doit partir du sujet central, distinguer les points communs, l'URSS et l'Allemagne nazie. Les liens doivent être lisibles, les idées précises et au moins cinq nœuds doivent porter une source."
   },
   conclusion: {
     points: 2.5,
@@ -380,8 +380,7 @@ export const MECHANISMS = [
 export const SORT_COLUMNS = [
   { id: "commun", label: "Points communs", hint: "Ce que les deux régimes partagent." },
   { id: "urss", label: "URSS de Staline", hint: "Ce qui est propre à l'URSS." },
-  { id: "allemagne", label: "Allemagne nazie", hint: "Ce qui est propre à l'Allemagne nazie." },
-  { id: "nuance", label: "À vérifier / à nuancer", hint: "Affirmations trop simples, fausses, imprécises, ou images de propagande à questionner.", stamp: "PROPAGANDE" }
+  { id: "allemagne", label: "Allemagne nazie", hint: "Ce qui est propre à l'Allemagne nazie." }
 ];
 
 export const SORT_ITEMS = [

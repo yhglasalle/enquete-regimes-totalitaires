@@ -1674,3 +1674,40 @@ body.control-mode #mapUndo,
 body.control-mode #mapRedo,
 body.control-mode #mapInspector,
 body.control-mode #mapOutline .outline-mini { display: none !important; }
+
+/* ---------- Carte mentale pleine page ---------- */
+.step-map {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  padding: 0 14px;
+  box-sizing: border-box;
+}
+.step-map .step-head { margin-bottom: 10px; }
+.step-map .step-head .lead { margin-bottom: 0; }
+.step-map .map-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 10px; }
+.step-map .map-viewport { height: calc(100dvh - 250px); min-height: 520px; }
+.step-map .map-inspector { max-height: calc(100dvh - 250px); min-height: 520px; }
+.map-stage { position: relative; }
+.map-stage.is-full {
+  position: fixed; inset: 0; z-index: 60; background: #f3ead9; padding: 10px; box-sizing: border-box;
+}
+.map-stage.is-full .map-viewport { height: calc(100dvh - 20px); min-height: 0; }
+.map-stage:fullscreen { background: #f3ead9; padding: 10px; box-sizing: border-box; }
+.map-stage:fullscreen .map-viewport { height: calc(100dvh - 20px); min-height: 0; }
+.map-zoom-controls {
+  position: absolute; right: 12px; bottom: 12px; z-index: 20;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.map-zoom-controls button {
+  width: 48px; height: 48px; border-radius: 12px;
+  border: 1px solid #b9a17f; background: rgba(255, 250, 240, 0.96);
+  color: #2f2720; font-size: 22px; font-weight: 700; line-height: 1;
+  cursor: pointer; box-shadow: 0 4px 14px rgba(60, 42, 24, 0.18);
+  touch-action: manipulation;
+}
+.map-zoom-controls button:active { transform: scale(0.96); }
+@media (max-width: 1020px) {
+  .step-map .map-layout { grid-template-columns: 1fr; }
+  .step-map .map-inspector { max-height: none; min-height: 0; }
+  .step-map .map-viewport { height: calc(100dvh - 270px); min-height: 460px; }
+}

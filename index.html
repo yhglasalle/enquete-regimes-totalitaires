@@ -153,7 +153,7 @@
       <div class="step-head">
         <p class="kicker">Étape 4 · Comparer</p>
         <h2 id="step3-title" tabindex="-1">Trier, distinguer, nuancer</h2>
-        <p class="lead">Sélectionne un élément, puis touche une colonne. Tu peux aussi le glisser. La colonne « À vérifier / à nuancer » accueille les affirmations trop simples, fausses ou de la propagande.</p>
+        <p class="lead">Sélectionne un élément, puis touche une colonne. Tu peux aussi le glisser.</p>
       </div>
       <div class="sort-toolbar">
         <p class="muted" id="sortInstruction" role="status" aria-live="polite">Aucun élément sélectionné.</p>
@@ -190,6 +190,7 @@
         <button type="button" class="button ghost small" id="mapZoomOut" aria-label="Zoom arrière">−</button>
         <button type="button" class="button ghost small" id="mapZoomIn" aria-label="Zoom avant">+</button>
         <button type="button" class="button ghost small" id="mapFit">Ajuster</button>
+        <button type="button" class="button ghost small" id="mapFullscreen">Plein écran</button>
         <span class="toolbar-sep" aria-hidden="true"></span>
         <button type="button" class="button ghost small" id="mapOutlineToggle" aria-pressed="false">Vue liste</button>
       </div>
@@ -203,6 +204,12 @@
             <div class="map-world" id="mapWorld">
               <svg id="mapLinks" class="map-links"></svg>
               <div id="mapNodes" class="map-nodes"></div>
+            </div>
+            <div class="map-zoom-controls" role="group" aria-label="Zoom de la carte">
+              <button type="button" id="mapZoomInFloat" aria-label="Zoomer">+</button>
+              <button type="button" id="mapZoomOutFloat" aria-label="Dézoomer">−</button>
+              <button type="button" id="mapFitFloat" aria-label="Ajuster la vue">⤢</button>
+              <button type="button" id="mapFullscreenFloat" aria-label="Plein écran">⛶</button>
             </div>
             <div class="map-empty" id="mapEmpty">
               <p class="kicker">Construction guidée</p>
@@ -476,7 +483,7 @@
 
   <script src="vendor/qrcode-generator-1.4.4.js"></script>
   <script src="vendor/mqtt.min.js"></script>
-  <script src="clio-edit.js?v=20261215" data-project="proj_regimes"></script>
+  <script src="clio-edit.js?v=20261216" data-project="proj_regimes"></script>
   <script src="texts.js"></script>
   <script type="module" src="app.js"></script>
 </body>
