@@ -744,8 +744,12 @@
       const box = document.createElement('div');
       box.setAttribute('data-clio-identity', '');
       box.style.cssText = 'position:fixed;inset:0;z-index:2147483500;background:rgba(15,43,38,.72);display:flex;align-items:center;justify-content:center;padding:18px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:auto';
+      /* Pas d'attribut required : les champs masques (eleve 2 en solo,
+         eleve 3 hors trinome) bloqueraient l'envoi du formulaire.
+         La verification est faite en JS selon le mode choisi, binome
+         par defaut sans cocher aucune case. */
       const field = (id, label, ph) => '<label style="display:block;font-size:13px;font-weight:600;color:#475569;margin-bottom:10px">' + label
-        + '<input id="' + id + '" required maxlength="40" autocomplete="off" placeholder="' + ph + '" style="display:block;width:100%;box-sizing:border-box;font-size:17px;padding:11px;border:1px solid #cbd5e1;border-radius:10px;margin-top:4px"></label>';
+        + '<input id="' + id + '" maxlength="40" autocomplete="off" placeholder="' + ph + '" style="display:block;width:100%;box-sizing:border-box;font-size:17px;padding:11px;border:1px solid #cbd5e1;border-radius:10px;margin-top:4px"></label>';
       box.innerHTML = '<form style="background:#fff;color:#0f172a;border-radius:18px;padding:26px;max-width:430px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.35)">'
         + '<div style="font-size:22px;font-weight:800;margin-bottom:6px">Qui êtes-vous ?</div>'
         + '<div style="font-size:14px;color:#475569;margin-bottom:14px">Pour commencer l’activité, écrivez le <strong>prénom et le nom</strong> de chaque élève du groupe.</div>'
