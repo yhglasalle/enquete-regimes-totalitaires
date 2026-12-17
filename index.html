@@ -49,7 +49,6 @@
       <div class="header-actions">
         <button type="button" class="button ghost small" data-open="glossaryDialog">Glossaire</button>
         <button type="button" class="button ghost small" data-open="helpDialog">Aide</button>
-        <button type="button" class="button ghost small" id="backupButton">Sauvegarde</button>
       </div>
       <p class="save-status" id="saveStatus" role="status" aria-live="polite">Prêt.</p>
     </div>
@@ -254,20 +253,17 @@
       <div class="export-panel">
         <div class="export-info">
           <h3>Envoyer mon dossier</h3>
-          <p class="muted">Quand le dossier est complet, envoie-le au professeur. Tu peux aussi garder une sauvegarde de ton travail sur cet appareil.</p>
+          <p class="muted">Quand le dossier est complet, envoie-le au professeur.</p>
         </div>
         <div class="export-actions">
           <button type="button" class="button secondary" id="sendTeacherButton" disabled>Envoyer au professeur</button>
-          <button type="button" class="button secondary" id="backupButton2">Télécharger une sauvegarde</button>
-          <button type="button" class="button ghost" id="importButton">Importer une sauvegarde</button>
-          <input type="file" id="importInput" accept="application/json,.json" hidden />
         </div>
         <div class="export-status" id="exportGate" aria-live="polite"></div>
       </div>
 
       <div class="callout subtle">
-        <strong>Sauvegarde locale.</strong>
-        <p>Ta progression est enregistrée dans ce navigateur, sans compte. Elle peut être perdue si tu effaces les données du site ou si tu changes d'appareil. Télécharge régulièrement une sauvegarde.</p>
+        <strong>Progression enregistrée.</strong>
+        <p>Ta progression est enregistrée dans ce navigateur, sans compte. Elle peut être perdue si tu effaces les données du site ou si tu changes d'appareil.</p>
       </div>
 
       <div class="step-actions">
@@ -357,7 +353,7 @@
       <h3>Accessibilité</h3>
       <p>La <strong>Vue liste</strong> donne une alternative textuelle au canevas. Les catégories sont signalées par une couleur, un symbole et un libellé : la couleur n'est jamais le seul repère.</p>
       <h3>Sauvegarde</h3>
-      <p>Les données restent dans ce navigateur. Utilise <strong>Sauvegarde</strong> pour télécharger un fichier de secours, et <strong>Importer</strong> pour le restaurer sur un autre appareil.</p>
+      <p>Les données restent dans ce navigateur, sur cet appareil.</p>
     </div>
   </dialog>
 
@@ -374,7 +370,6 @@
       <p class="muted">Vérifie la lisibilité. Le PDF contiendra tes réponses aux questions, tes choix de mécanismes, ton tri, ta carte, le détail des nœuds avec leurs sources, ta conclusion et la bibliographie.</p>
       <div class="preview-body" id="previewBody"></div>
       <div class="modal-actions sticky-actions">
-        <button type="button" class="button primary" id="printButton">Imprimer / Enregistrer en PDF</button>
         <button type="button" class="button secondary" data-close-dialog="previewDialog">Fermer</button>
       </div>
     </div>
@@ -392,7 +387,7 @@
       </div>
       <div id="sendSyncBlock"></div>
       <details class="send-fallback" id="sendOtherWays">
-        <summary>Autre moyen : lien de correction ou fichier</summary>
+        <summary>Autre moyen : lien de correction</summary>
         <p>Copie ce lien et envoie-le au professeur. Il contient les réponses du binôme : ne le partage pas avec d'autres élèves.</p>
         <label class="field">
           <span>Lien de correction</span>
@@ -400,9 +395,7 @@
         </label>
         <div class="modal-actions">
           <button type="button" class="button primary" id="copySendLink">Copier le lien</button>
-          <button type="button" class="button secondary" id="downloadCopy">Télécharger la copie (.json)</button>
         </div>
-        <p class="hint">Si la messagerie coupe le lien, envoie plutôt le fichier .json : le professeur l'ouvre dans Clio, espace Correction, avec « Importer une copie ».</p>
         <details class="send-fallback">
           <summary>Code de secours</summary>
           <label class="field">

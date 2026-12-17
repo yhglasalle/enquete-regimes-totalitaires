@@ -2246,14 +2246,6 @@ function bindStatic() {
     });
   });
 
-  $("#backupButton").addEventListener("click", backup);
-  $("#backupButton2").addEventListener("click", backup);
-  $("#importButton").addEventListener("click", () => $("#importInput").click());
-  $("#importInput").addEventListener("change", async (event) => {
-    const file = event.target.files && event.target.files[0];
-    if (file) await importBackup(file);
-    event.target.value = "";
-  });
 
   const teacherAccess = $("#teacherAccess");
   if (teacherAccess) teacherAccess.addEventListener("click", openTeacherDialog);
@@ -2274,7 +2266,6 @@ function bindStatic() {
   $("#newActivity").addEventListener("click", () => resetActivity(true));
   const previewButton = $("#previewButton");
   if (previewButton) previewButton.addEventListener("click", openPreview);
-  $("#printButton").addEventListener("click", printCurrent);
 
   bindDossierDialog();
   bindMechanisms();
